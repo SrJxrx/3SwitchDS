@@ -1,5 +1,14 @@
 # DualLink — diagnóstico de vídeo y conexión directa Switch ↔ 3DS
 
+## v0.3: cliente independiente compatible con Switch Frame Tap
+
+Jeremy verificó en hardware los cuadros RGB y el control bidireccional del Host 0.2.4 / Client 0.2.2; v0.2.2 recibió también 413 paquetes SysDVR TCP Bridge v03, 28 IDR, sin errores de transporte, de un juego 1280×720 High L3.2. Ahora la meta es transmitir HOME, overlays y juegos, utilizando el Switch Frame Tap que ya funciona en su consola como backend existente. No se reemplaza el sysmodule ni se actualiza el firmware.
+
+- `DualLinkFrameTap.3dsx`: cliente de la LAN (TCP 9950, SFTR v2) con interfaz original de diagnóstico. A intenta decodificar H.264 mediante MVD, Y añade un mando virtual si la consola anuncia que permite controles, X prueba transporte sin decodificar durante 30 segundos. START+SELECT o toque en el sector inferior derecho desconecta; toque inferior izquierdo es HOME en modo Y. Los controles 3DS se mapean por etiquetas (incluye los sticks, L/R, ZL/ZR); faltan clics L3/R3 y audio.
+- Activar Network, Stream the HOME menu, Stream the overlays y, para jugar con Y, Controls from the viewer (Frame Tap v0.7.20+). Capar resolución en 720p y elegir calidad Low. Cerrar cualquier otro viewer; no ejecutar DualLink Host al mismo tiempo.
+- MVD experimental: solo H.264 8-bit 4:2:0 progresivo, Baseline/Main/High, resolución codificada y visible igual y hasta 1280×720, nivel ≤4.2, referencias ≤4. Búfer de trabajo acotado a 32 MiB, datos recibidos a 2 MiB. No decodifica 1080p ni audio, y el rendimiento/compatibilidad de 720p y controles reales aún debe medirse en hardware.
+- Referencia de interoperabilidad: [Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) de TomasUribe, GPL-2.0; SFTR v2 y SFTI descritos por su código público. La implementación C de DualLink se escribió sin incorporar su UI ni sus fuentes; el backend se instala por separado desde su proyecto oficial. Las pruebas de cabeceras y mando verifican el formato de mensajes, no el comportamiento físico de MVD/Frame Tap.
+
 ## Estado de v0.2.4 (Host) / v0.2.2 (Client)
 
 La prueba del Host 0.2.3 en la Switch real confirmó BSD y NIFM correctos, escucha TCP 37842, pero `socket()` devolvió ENOBUFS (105) al intentar crear el listener 8080. El Host 0.2.4 amplía el factor de reserva de búferes BSD de 1 a 4 (A), o 8 (B, al iniciar), manteniendo los tamaños TCP fijos y una sola sesión IPC. Muestra el puerto HTTP efectivamente abierto. Es una corrección basada en el error observado; falta comprobarla en hardware.

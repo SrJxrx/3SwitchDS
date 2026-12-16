@@ -51,3 +51,4 @@ jobs:
           path: |
             3ds/DualLinkClient.3dsx
             3ds/DualLinkMVD.3dsx
+            3ds/DualLinkFrameTap.3dsx
