@@ -36,7 +36,7 @@ banner = Image.new("RGB", (256, 128), "#101d32")
 d = ImageDraw.Draw(banner)
 banner.paste(icon.resize((90, 90), Image.Resampling.LANCZOS), (11, 19))
 fonts = Path("/usr/share/fonts/truetype/dejavu")
-d.text((111, 37), "DualLink", font=ImageFont.truetype(str(fonts/"DejaVuSans-Bold.ttf"), 25), fill="#f2f7ff")
+d.text((111, 37), "3SwitchDS", font=ImageFont.truetype(str(fonts/"DejaVuSans-Bold.ttf"), 22), fill="#f2f7ff")
 d.text((111, 73), "Switch remote play", font=ImageFont.truetype(str(fonts/"DejaVuSans.ttf"), 13), fill="#76e6d1")
 banner.save(out/"banner.png")
 with wave.open(str(out/"silence.wav"),"wb") as w:
@@ -48,7 +48,7 @@ def run(*args):
 
 bannertool=os.environ.get("BANNERTOOL","bannertool")
 makerom=os.environ.get("MAKEROM","makerom")
-run(bannertool,"makesmdh","-s","DualLink","-l","Switch remote play for New Nintendo 3DS","-p","DualLink","-i",out/"icon.png","-r","regionfree","-f","visible,new3ds","-o",out/"icon.icn")
+run(bannertool,"makesmdh","-s","3SwitchDS","-l","Switch remote play for New Nintendo 3DS","-p","3SwitchDS","-i",out/"icon.png","-r","regionfree","-f","visible,new3ds","-o",out/"icon.icn")
 run(bannertool,"makebanner","-i",out/"banner.png","-a",out/"silence.wav","-o",out/"banner.bnr")
 cia=app/"DualLink.cia"
 version=int(re.search(r"^#define DL_CIA_VERSION (\d+)$",(app/"version.h").read_text(),re.M)[1])
@@ -64,3 +64,4 @@ sha=hashlib.sha256(data).hexdigest()
 (app/"DualLink.cia.sha256").write_text(sha+"  DualLink.cia\n")
 (app/"latest.txt").write_text(f"DLUP1 {version} {len(data)} {sha}\n")
 print(f"{cia.name}: {len(data)} bytes; SHA256={sha}; title ID 000400000F7D4200")
+

@@ -1,4 +1,4 @@
-name: Build experimental DualLink Frame Tap host
+name: Build experimental 3SwitchDS host
 on:
   push:
     paths:
@@ -44,10 +44,13 @@ jobs:
           cp upstream/LICENSE artifact/source/UPSTREAM-LICENSE.txt
           cp frametap/adapt.py frametap/check_profile.c upstream/duallink-profile.json upstream/duallink-sps-pps.h264 artifact/source/
           git -C upstream diff > artifact/source/frame-tap-changes.patch
+          cp -r upstream/tier4/applet-mitm/source artifact/source/modified-source
+          cp upstream/tier4/applet-mitm/build.sh upstream/tools/nvenc_replay.py artifact/source/
           cp upstream/tier4/applet-mitm/source/duallink_n3ds_profile.h artifact/source/
           sha256sum artifact/atmosphere/contents/0100000000000C20/exefs.nsp
       - uses: actions/upload-artifact@v4
         with:
-          name: DualLink-FrameTap-Host-Experimental
+          name: 3SwitchDS-Host-Experimental
           path: artifact/
           if-no-files-found: error
+

@@ -35,7 +35,7 @@ static bool get_https(const char *url,Buffer *body,long timeout){
     OPT(CURLOPT_FOLLOWLOCATION,0L);OPT(CURLOPT_SSL_VERIFYPEER,1L);
     OPT(CURLOPT_SSL_VERIFYHOST,2L);OPT(CURLOPT_CAINFO_BLOB,&ca);
     OPT(CURLOPT_CONNECTTIMEOUT_MS,4000L);OPT(CURLOPT_TIMEOUT_MS,timeout);
-    OPT(CURLOPT_NOSIGNAL,1L);OPT(CURLOPT_USERAGENT,"DualLink/" DL_CIA_VERSION_TEXT);
+    OPT(CURLOPT_NOSIGNAL,1L);OPT(CURLOPT_USERAGENT,"3SwitchDS/" DL_CIA_VERSION_TEXT);
     OPT(CURLOPT_FAILONERROR,1L);OPT(CURLOPT_WRITEFUNCTION,write_body);
     OPT(CURLOPT_WRITEDATA,body);OPT(CURLOPT_MAXFILESIZE_LARGE,(curl_off_t)body->cap);
     #undef OPT
@@ -124,7 +124,7 @@ static Result install_cia(const unsigned char *data,size_t size){
 bool dl_update(bool manual){
     if(!manual&&!due())return false;
     checked();
-    consoleClear();printf("DualLink " DL_CIA_VERSION_TEXT "\nChecking for updates...\n");screen();
+    consoleClear();printf("3SwitchDS " DL_CIA_VERSION_TEXT "\nChecking for updates...\n");screen();
     if(curl_global_init(CURL_GLOBAL_DEFAULT)!=CURLE_OK){
         if(manual){printf("TLS initialization failed\n");acknowledge();}return false;
     }
@@ -165,5 +165,6 @@ bool dl_update(bool manual){
         if(saved)printf("Verified CIA saved to:\n/3ds/DualLink/DualLink-update.cia\n");
         acknowledge();return false;
     }
-    free(data);printf("Installed! Return to HOME,\nthen reopen DualLink.\nA: exit\n");(void)confirm();return true;
+    free(data);printf("Installed! Return to HOME,\nthen reopen 3SwitchDS.\nA: exit\n");(void)confirm();return true;
 }
+

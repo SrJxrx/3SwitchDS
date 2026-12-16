@@ -1,4 +1,4 @@
-# DualLink Frame Tap Host - experimental N3DS profile
+# 3SwitchDS Host - adaptación de Switch Frame Tap para New 3DS
 
 Proyecto derivado de Switch Frame Tap v0.7.22, TomasUribe, GPL-2.0-only.
 Código upstream: https://github.com/TomasUribe/switch-frame-tap/tree/1876149aa8ec4dec2977d454159735a8cfa66a49
@@ -7,9 +7,7 @@ Esta compilación modifica solamente el sysmodule de captura existente. Conserva
 el launcher de memoria, configuración, overlay, entrada virtual y protocolo SFTR.
 En red utiliza 512x288, H.264 Main nivel 3.0, objetivo máximo 30 fps, objetivo
 de bitrate adaptable ~2 Mbps (no es un límite garantizado). El modo USB no cambia.
-No se ha validado en hardware; las comprobaciones del SPS y la compilación no
-demuestran que el NVENC real produzca imágenes válidas. No reduce todavía la
-reserva de memoria original.
+El perfil de captura anterior fue probado por SrJxrx en Switch 22.5.0 / Atmosphère 1.12.2 y New 3DS XL, incluyendo HOME y juegos. Esta revisión añade un watchdog de mando de 200 ms; aún necesita pruebas físicas. No reduce todavía la reserva de memoria original. El código se compila con la referencia de Atmosphère 1.11.2 del upstream, no requiere instalarla en tu consola.
 
 ## Antes de instalar
 
@@ -30,10 +28,7 @@ reserva de memoria original.
 
 Configura Frame Tap original (LAN, controles desde el visor, HOME y overlays).
 Primero intenta verlo con el visor Android, antes de usar la Nintendo 3DS. El
-visor debe indicar 512x288. Después usa DualLinkFrameTap.3dsx v0.3.1 o superior.
-Primero pulsa X (probe sin MVD) y comprueba p77 L30, 512x288 y paquetes recibidos.
-Si esos valores coinciden, prueba Y (vídeo y control experimental). Si Android no
-muestra vídeo o el probe no recibe paquetes, no pruebes Y; comparte el resultado.
+visor debe indicar 512x288. Después abre 3SwitchDS en HOME, usa Y para guardar la IP, X para una prueba sin MVD y A para conectar con vídeo, audio y controles. Si Android no muestra vídeo o el probe no recibe paquetes, no pruebes A; comparte el resultado.
 
 ## Volver al original
 
@@ -47,5 +42,5 @@ a la SD para restaurar el respaldo. No hay cambios al firmware ni al launcher.
 El parche completo, generador de parámetros y manifiesto están en source/.
 Clona el commit de Frame Tap indicado arriba, ejecuta
 `python3 adapt.py RUTA_AL_REPO`, clona Atmosphere 1.11.2 recursivamente en
-ref/Atmosphere y usa tier4/applet-mitm/build.sh. El workflow del repositorio
-DualLink automatiza las mismas etapas. Las licencias upstream siguen vigentes.
+ref/Atmosphere y usa tier4/applet-mitm/build.sh. El workflow del repositorio automatiza las mismas etapas. El paquete solo contiene el sysmodule de reemplazo: debes conservar el manager, memory helper y overlay de Frame Tap 0.7.22. Las licencias upstream siguen vigentes.
+

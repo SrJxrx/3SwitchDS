@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-time patch for Switch Frame Tap v0.7.22, for DualLink.
+"""Build-time patch for Switch Frame Tap v0.7.22, for 3SwitchDS.
 
 GPL-2.0-only: modifies upstream GPL-2.0 code in a separate checkout.
 No console files are touched by this generator. Fail closed on source drift.
@@ -116,7 +116,7 @@ def patch_source(text):
                     LogLine("   DualLink: incompatible arena geometry, refusing to submit");
                     return StreamEnd::Failed;
                 }
-                LogLine("   DualLink N3DS profile: %ux%u Main L3.0 max 30 fps", L.w, L.h);
+                LogLine("   3SwitchDS N3DS profile: %ux%u Main L3.0 max 30 fps", L.w, L.h);
             }
             /* M94: at 1080p""")
     # cap at the frame-production stage: never drop an encoded reference frame.
@@ -191,16 +191,25 @@ def main():
     # a different boot program or alter its program IDs.
     main = src / "applet_mitm_main.cpp"
     if main.exists():
-        main.write_text(exact(main.read_text(), "applet-mitm v0.7.22: up", "applet-mitm v0.7.22-DualLink: up"))
+        main.write_text(exact(main.read_text(), "applet-mitm v0.7.22: up", "applet-mitm v0.7.22-3SwitchDS: up"))
+    # A stopped/stalled viewer should release controls promptly. The upstream
+    # 500 ms neutral timer only ran around a 250 ms network poll.
+    vpad = src / "applet_mitm_vpad.cpp"
+    vpad.write_text(exact(vpad.read_text(),
+        'constexpr u64 NeutralNs = UINT64_C(500000000);    /* no message for 0.5 s: let go of everything */',
+        'constexpr u64 NeutralNs = UINT64_C(200000000);    /* no message for 0.2 s: neutral */'))
+    net = src / "applet_mitm_net.cpp"
+    net.write_text(exact(net.read_text(), 'bsdPoll(&cp, 1, 250)', 'bsdPoll(&cp, 1, 50)'))
     (root / "duallink-sps-pps.h264").write_bytes(hdr)
     manifest = {"base": UPSTREAM, "width": WIDTH, "height": HEIGHT, "fps_cap": FPS,
                 "profile": PROFILE, "level": LEVEL, "soft_video_bps": 2000000,
                 "headers_sha256": hashlib.sha256(hdr).hexdigest(),
                 "idr_setup_sha256": hashlib.sha256(idr).hexdigest(),
                 "p_setup_sha256": hashlib.sha256(pred).hexdigest(),
-                "hardware_verified": False}
+                "neutral_timeout_ms": 200, "active_poll_ms": 50, "hardware_verified": False}
     (root / "duallink-profile.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(json.dumps(manifest, indent=2))
 
 if __name__ == "__main__":
     main()
+

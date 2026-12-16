@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include <time.h>
+#include <stdatomic.h>
 #ifdef __3DS__
 #include <3ds.h>
 #endif
@@ -16,7 +17,7 @@
 #define MSG_NOSIGNAL 0
 #endif
 /* Keep the original errno through close(), and report which operation failed. */
-static const char *last_stage = "idle";
+static _Atomic(const char *) last_stage = "idle";
 const char *dl_net_stage(void) { return last_stage; }
 static int fail_socket(int fd, const char *stage, int err) {
     last_stage = stage;
@@ -147,3 +148,4 @@ int dl_connect(const char *ip) { return dl_connect_port(ip, DL_PORT); }
 static int io(int fd,void *data,size_t n,bool writing){return dl_io(fd,data,n,writing,3500);}
 int dl_exchange(int fd,uint32_t seq,uint32_t buttons,uint8_t frame[DL_BYTES]){uint8_t h[DL_REPLY];dl_request(h,seq,buttons);if(io(fd,h,DL_REQ,true)||io(fd,h,DL_REPLY,false))return -1;if(!dl_check_reply(h,seq)){last_stage="protocol reply";errno=EPROTO;return -1;}return io(fd,frame,DL_BYTES,false);}
 int dl_serve_one(int fd,dl_scene *s,uint8_t frame[DL_BYTES]){uint8_t h[DL_REPLY];uint32_t seq,b;if(io(fd,h,DL_REQ,false)||!dl_read_request(h,&seq,&b))return -1;dl_step(s,b);dl_render(s,frame);dl_reply(h,seq);return io(fd,h,DL_REPLY,true)||io(fd,frame,DL_BYTES,true)?-1:0;}
+

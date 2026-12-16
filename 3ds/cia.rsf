@@ -1,5 +1,5 @@
 BasicInfo:
-  Title: DualLink
+  Title: 3SWITCH
   CompanyCode: "00"
   ProductCode: CTR-P-DLNK
   ContentType: Application
@@ -84,6 +84,7 @@ AccessControlInfo:
     - am:net
     - am:u
     - cfg:u
+    - dsp::DSP
     - fs:USER
     - gsp::Gpu
     - gsp::Lcd
@@ -103,6 +104,7 @@ SystemControlInfo:
     ac: 0x0004013000002402
     am: 0x0004013000001502
     cfg: 0x0004013000001702
+    dsp: 0x0004013000001a02
     gsp: 0x0004013000001c02
     hid: 0x0004013000001d02
     ir: 0x0004013000003302
@@ -113,3 +115,4 @@ SystemControlInfo:
     socket: 0x0004013000002e02
     http: 0x0004013000002902
     ssl: 0x0004013000002f02
+

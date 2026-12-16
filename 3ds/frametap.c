@@ -7,6 +7,11 @@
 #include <errno.h>
 #include <malloc.h>
 #include <unistd.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include "pad.h"
+#include "audio_pcm.h"
+#include "panel.h"
 #include "link.h"
 #include "h264.h"
 #include "sft.h"
@@ -15,7 +20,7 @@
 bool dl_update(bool manual);
 #define DL_APP_VERSION DL_CIA_VERSION_TEXT
 #else
-#define DL_APP_VERSION "0.4.2"
+#define DL_APP_VERSION "0.5.0"
 #endif
 
 #define NET_MEM 0x100000
@@ -160,24 +165,31 @@ static bool draw(const u16 *pixels,unsigned sw,unsigned sh,unsigned stride){
         ys[y]=sample(y,ch,dh);
         ys[y].lo=(ys[y].lo+cy)*stride;ys[y].hi=(ys[y].hi+cy)*stride;
     }
-    /* gfxGetFramebuffer returns the back buffer when double buffering is on.
-     * Finish every pixel (including letterbox), flush, then present at VBlank. */
+    /* Scale row-major first, then transpose small tiles into the rotated LCD
+     * framebuffer. This avoids three source-stride reads per display pixel.
+     * Reuse bounded static scratch; remain CPU-only and keep the proven swap. */
+    static u16 horizontal[480][400],scaled[240][400];
+    for(unsigned y=0;y<ch;y++){
+        const u16 *src=pixels+(cy+y)*stride;
+        u16 *dst=horizontal[y];
+        for(unsigned x=0;x<dw;x++){
+            Sample t=xs[x];
+            dst[x]=smooth?mix565(src[t.lo],src[t.hi],t.weight):src[t.weight>=16?t.hi:t.lo];
+        }
+    }
+    for(unsigned y=0;y<dh;y++){
+        Sample t=ys[y];
+        const u16 *a=horizontal[t.lo/stride-cy],*b=horizontal[t.hi/stride-cy];
+        u16 *dst=scaled[y];
+        if(smooth)for(unsigned x=0;x<dw;x++)dst[x]=mix565(a[x],b[x],t.weight);
+        else memcpy(dst,t.weight>=16?b:a,dw*sizeof(u16));
+    }
     memset(fb,0,400u*240u*sizeof(*fb));
-    for(unsigned x=0;x<dw;x++){
-        u16 *column=fb+(x+left)*240;
-        const Sample sx=xs[x];
-        for(unsigned y=0;y<dh;y++){
-            const Sample sy=ys[y];
-            u16 value;
-            if(smooth){
-                u16 a=mix565(pixels[sy.lo+sx.lo],pixels[sy.lo+sx.hi],sx.weight);
-                u16 b=mix565(pixels[sy.hi+sx.lo],pixels[sy.hi+sx.hi],sx.weight);
-                value=mix565(a,b,sy.weight);
-            }else{
-                unsigned row=sy.weight>=16?sy.hi:sy.lo,col=sx.weight>=16?sx.hi:sx.lo;
-                value=pixels[row+col];
-            }
-            column[239u-y-top]=value;
+    for(unsigned yy=0;yy<dh;yy+=8)for(unsigned xx=0;xx<dw;xx+=8){
+        unsigned ye=yy+8<dh?yy+8:dh,xe=xx+8<dw?xx+8:dw;
+        for(unsigned x=xx;x<xe;x++){
+            u16 *column=fb+(x+left)*240;
+            for(unsigned y=yy;y<ye;y++)column[239u-y-top]=scaled[y][x];
         }
     }
     if(R_FAILED(GSPGPU_FlushDataCache(fb,400u*240u*sizeof(*fb))))return false;
@@ -316,7 +328,7 @@ typedef struct {
     LightLock lock;
     DecodeStats stats;
     unsigned read_slot,ready_slot,write_slot,generation,seen;
-    bool waiting_idr;
+    atomic_bool waiting_idr;
     Thread thread;
     int core;
 } Pipeline;
@@ -362,7 +374,7 @@ static Pipeline *pipeline_start(void){
     atomic_init(&p->head,0);atomic_init(&p->tail,0);atomic_init(&p->epoch,0);
     atomic_init(&p->dropped,0);atomic_init(&p->stop,false);atomic_init(&p->failed,false);
     LightLock_Init(&p->lock);
-    p->read_slot=0;p->ready_slot=1;p->write_slot=2;p->waiting_idr=true;
+    p->read_slot=0;p->ready_slot=1;p->write_slot=2;atomic_init(&p->waiting_idr,true);
     s32 priority=0x30;
     svcGetThreadPriority(&priority,CUR_THREAD_HANDLE);
     p->core=2;
@@ -419,112 +431,151 @@ static DecodeStats pipeline_stats(Pipeline *p){
 }
 static bool keyboard(void){
     SwkbdState kb;swkbdInit(&kb,SWKBD_TYPE_WESTERN,2,15);
-    swkbdSetHintText(&kb,"Switch Frame Tap IPv4");swkbdSetInitialText(&kb,ip);
+    swkbdSetHintText(&kb,"Switch host IPv4");swkbdSetInitialText(&kb,ip);
     swkbdSetButton(&kb,SWKBD_BUTTON_LEFT,"Cancel",false);
     swkbdSetButton(&kb,SWKBD_BUTTON_RIGHT,"Connect",true);
     return swkbdInputText(&kb,ip,sizeof ip)==SWKBD_BUTTON_RIGHT;
 }
-static int32_t axis(s16 v){
-    if(v>-11&&v<11)return 0;
-    int32_t n=(int32_t)v*32767/150;
-    return n>32767?32767:n<-32767?-32767:n;
-}
-static int send_pad(int fd,bool active,u32 held,uint64_t extra){
-    uint64_t mask=extra;
-    if(held&KEY_A)mask|=1ull<<0;if(held&KEY_B)mask|=1ull<<1;
-    if(held&KEY_X)mask|=1ull<<2;if(held&KEY_Y)mask|=1ull<<3;
-    if(held&KEY_L)mask|=1ull<<6;if(held&KEY_R)mask|=1ull<<7;
-    if(held&KEY_ZL)mask|=1ull<<8;if(held&KEY_ZR)mask|=1ull<<9;
-    if(held&KEY_START)mask|=1ull<<10;if(held&KEY_SELECT)mask|=1ull<<11;
-    if(held&KEY_DLEFT)mask|=1ull<<12;if(held&KEY_DUP)mask|=1ull<<13;
-    if(held&KEY_DRIGHT)mask|=1ull<<14;if(held&KEY_DDOWN)mask|=1ull<<15;
+typedef struct {int32_t lx,ly,rx,ry;uint64_t buttons;} Pad;
+static Pad read_pad(u32 held,uint64_t extra){
+    Pad p={0};p.buttons=extra;
+    const u32 keys[]={KEY_A,KEY_B,KEY_X,KEY_Y,KEY_L,KEY_R,KEY_ZL,KEY_ZR,KEY_START,KEY_SELECT,KEY_DLEFT,KEY_DUP,KEY_DRIGHT,KEY_DDOWN};
+    const unsigned bits[]={0,1,2,3,6,7,8,9,10,11,12,13,14,15};
+    for(unsigned i=0;i<sizeof(keys)/sizeof(*keys);i++)if(held&keys[i])p.buttons|=UINT64_C(1)<<bits[i];
     circlePosition left={0},right={0};hidCircleRead(&left);hidCstickRead(&right);
-    uint8_t msg[32];dl_sft_pad(msg,active,mask,axis(left.dx),axis(left.dy),axis(right.dx),axis(right.dy));
-    return dl_io(fd,msg,sizeof msg,true,800);
+    p.lx=dl_axis(left.dx,24);p.ly=dl_axis(left.dy,24);
+    p.rx=dl_axis(right.dx,30);p.ry=dl_axis(right.dy,30);
+    return p;
 }
-/* Labels line up with the touch rectangles: 4 x 80px and 3 x ~107px. */
-static void touch_ui(void){
-    printf("\x1b[19;1H----------------------------------------");
-    printf("\x1b[21;1H%-10s%-10s%-10s%-10s","   L3","   R3","  HOME"," CAPTURE");
-    printf("\x1b[25;1H----------------------------------------");
-    printf("\x1b[27;1H%-13s%-13s%-14s","   FILTER","    ZOOM","     STOP");
+static bool pad_equal(Pad a,Pad b){
+    return a.buttons==b.buttons&&a.lx==b.lx&&a.ly==b.ly&&a.rx==b.rx&&a.ry==b.ry;
+}
+static int send_pad(int fd,bool active,Pad p){
+    uint8_t msg[32];dl_sft_pad(msg,active,p.buttons,p.lx,p.ly,p.rx,p.ry);
+    /* A partially sent command is fatal, never retry it as a new command. */
+    return dl_io(fd,msg,sizeof msg,true,120);
+}
+typedef struct {
+    int fd;
+    Pipeline *pipeline;
+    atomic_bool stop,failed,takes_pad,muted,audio_ready;
+    atomic_uint video,audio,audio_drops,packets;
+    Thread thread;
+} Receiver;
+static void receive_worker(void *arg){
+    Receiver *r=arg;
+    uint8_t *packet=malloc(DL_SFT_CAP);
+    AudioPCM audio={0};
+    if(!packet){atomic_store(&r->failed,true);return;}
+    if(r->pipeline)audio_start(&audio);
+    atomic_store(&r->audio_ready,audio.ready);
+    while(!atomic_load(&r->stop)){
+        dl_sft_packet h;
+        int rc=dl_sft_read(r->fd,&h,packet,DL_SFT_CAP);
+        if(rc<0){if(!atomic_load(&r->stop))atomic_store(&r->failed,true);break;}
+        atomic_fetch_add(&r->packets,1);
+        if(!(h.flags&DL_SFT_AUDIO)||(h.flags&DL_SFT_STATUS))
+            atomic_store(&r->takes_pad,(h.flags&DL_SFT_INPUT)!=0);
+        if(h.flags&DL_SFT_STATUS)continue;
+        if(h.flags&DL_SFT_AUDIO){
+            /* Reports are not PCM. The parser validates real audio geometry. */
+            if((h.flags&~DL_SFT_INPUT)!=DL_SFT_AUDIO)continue;
+            atomic_fetch_add(&r->audio,1);
+            audio_mute(&audio,atomic_load(&r->muted));
+            audio_push(&audio,packet,h.length);
+            atomic_store(&r->audio_drops,audio.dropped);
+        }else if(h.flags&DL_SFT_VIDEO){
+            atomic_fetch_add(&r->video,1);
+            if(r->pipeline)pipeline_push(r->pipeline,&h,packet,osGetTime());
+        }
+    }
+    audio_stop(&audio);
+    free(packet);
+}
+static bool receiver_start(Receiver *r,int fd,Pipeline *p){
+    memset(r,0,sizeof(*r));r->fd=fd;r->pipeline=p;
+    atomic_init(&r->stop,false);atomic_init(&r->failed,false);atomic_init(&r->takes_pad,false);
+    atomic_init(&r->muted,false);atomic_init(&r->audio_ready,false);
+    atomic_init(&r->video,0);atomic_init(&r->audio,0);atomic_init(&r->packets,0);atomic_init(&r->audio_drops,0);
+    s32 priority=0x30;svcGetThreadPriority(&priority,CUR_THREAD_HANDLE);
+    r->thread=threadCreate(receive_worker,r,96u*1024u,priority,2,false);
+    if(!r->thread)r->thread=threadCreate(receive_worker,r,96u*1024u,priority,0,false);
+    return r->thread!=NULL;
+}
+static void receiver_stop(Receiver *r){
+    atomic_store(&r->stop,true);
+    shutdown(r->fd,SHUT_RDWR); /* wake a blocked read before joining */
+    threadJoin(r->thread,UINT64_MAX);threadFree(r->thread);
+}
+static char notice[49]="";
+static void save_ip(void){
+    mkdir("sdmc:/3ds",0777);mkdir("sdmc:/3ds/DualLink",0777);
+    FILE *f=fopen("sdmc:/3ds/DualLink/host.txt","w");if(f){fprintf(f,"%s\n",ip);fclose(f);}
+}
+static void load_ip(void){
+    FILE *f=fopen("sdmc:/3ds/DualLink/host.txt","r");
+    if(f){if(fgets(ip,sizeof ip,f))ip[strcspn(ip,"\r\n")]=0;fclose(f);}
 }
 static void run(bool decode,bool control){
-    consoleClear();printf("Frame Tap %s:%d\nConnecting...\n",ip,DL_SFT_PORT);ui();
+    menu_bottom(DL_APP_VERSION,ip,"CONNECTING...");
     int fd=dl_connect_port(ip,DL_SFT_PORT);
-    if(fd<0){printf("Connect: %s errno=%d\n",dl_net_stage(),errno);return;}
-    printf("TCP connected; SFTR v2\n");ui();
-    uint8_t *packet=malloc(DL_SFT_CAP);
+    if(fd<0){snprintf(notice,sizeof notice,"CONNECT FAILED %d",errno);return;}
     Pipeline *p=decode?pipeline_start():NULL;
-    if(!packet||(decode&&!p)){
-        printf("Pipeline memory/thread unavailable\n");pipeline_stop(p);free(packet);close(fd);return;
-    }
-    Decoder probe={0};dl_sps last={0};
-    unsigned packets=0,video=0,audio=0,sps_count=0,idr=0,presented=0;
-    unsigned prev_shown=0,render_ms=0,client_ms=0,host_ms=0;
-    bool takes_pad=false,pad_active=false,redraw=false;
-    uint64_t last_extra=0;u32 last_held=0;
-    u64 start=osGetTime(),last_ui=start,last_input=0,last_key=start;
-    char reason[65]="";
-    (void)dl_sft_keyframe(fd);
-    if(p)printf("Decoder worker: core %d\n",p->core);
-    touch_ui();ui();
+    if(decode&&!p){snprintf(notice,sizeof notice,"DECODER UNAVAILABLE");close(fd);return;}
+    Receiver r;
+    if(!receiver_start(&r,fd,p)){snprintf(notice,sizeof notice,"RECEIVER UNAVAILABLE");pipeline_stop(p);close(fd);return;}
+    if(dl_sft_keyframe(fd)<0){receiver_stop(&r);close(fd);pipeline_stop(p);snprintf(notice,sizeof notice,"KEYFRAME FAILED");return;}
+    clear_top();
+    unsigned presented=0,prev_shown=0,fps=0,render_ms=0,client_ms=0,host_ms=0;
+    bool pad_active=false,redraw=false,muted=false,details=false;
+    Pad previous={0};
+    u64 start=osGetTime(),last_ui=0,last_fps=start,last_input=0,last_key=start;
+    bool disconnected=false;
     while(aptMainLoop()){
-        hidScanInput();u32 held=hidKeysHeld(),down=hidKeysDown();
-        uint64_t extra=0;
-        if((held&(KEY_START|KEY_SELECT))==(KEY_START|KEY_SELECT))break;
+        hidScanInput();u32 held=hidKeysHeld(),down=hidKeysDown();uint64_t extra=0;
+        if((held&(KEY_START|KEY_SELECT))==(KEY_START|KEY_SELECT)||(!decode&&(down&KEY_B)))break;
         if(held&KEY_TOUCH){
             touchPosition t;hidTouchRead(&t);
-            if(t.py>=192){
-                if(t.px>=214){if(down&KEY_TOUCH)break;}
-                else if(down&KEY_TOUCH){
-                    if(t.px<107)smooth=!smooth;
+            if(t.py>=194){
+                if(down&KEY_TOUCH){
+                    if(t.px>=244)break;
+                    if(t.px<80){muted=!muted;atomic_store(&r.muted,muted);}
+                    else if(t.px<160)smooth=!smooth;
                     else {zoom=!zoom;pan_x=160;pan_y=72;}
-                    redraw=true;
+                    redraw=true;last_ui=0;
                 }
             }else if(t.py>=144){
                 static const unsigned bits[]={4,5,18,19};
                 unsigned button=t.px/80u;
-                if(button<4)extra=1ull<<bits[button];
-            }else if(zoom&&decode){
-                pan_x=t.px;pan_y=t.py;redraw=true;
-            }
+                if(button<4)extra=UINT64_C(1)<<bits[button];
+            }else if(t.py>=44 && zoom&&decode){
+                pan_x=t.px;pan_y=(t.py-44u)*144u/100u;redraw=true;
+            }else if(down&KEY_TOUCH){details=!details;last_ui=0;}
         }
-        if(!control&&(down&KEY_B))break;
+        if(atomic_load(&r.failed)||(p&&atomic_load(&p->failed))){disconnected=true;break;}
         u64 now=osGetTime();
-        u32 physical=held&~KEY_TOUCH;
-        if(control&&takes_pad&&(!pad_active||physical!=last_held||extra!=last_extra||now-last_input>=25)){
-            if(send_pad(fd,true,physical,extra)<0){printf("Input send failed\n");break;}
-            pad_active=true;last_input=now;last_held=physical;last_extra=extra;
+        Pad pad=read_pad(held&~KEY_TOUCH,extra);
+        bool takes_pad=atomic_load(&r.takes_pad);
+        /* Every stick change (including release) is sent as soon as observed.
+         * No dependence on arrival of the next video/audio packet. */
+        if(control&&takes_pad&&(!pad_active||!pad_equal(pad,previous)||now-last_input>=25)){
+            if(send_pad(fd,true,pad)<0){disconnected=true;break;}
+            pad_active=true;last_input=now;previous=pad;
         }else if(pad_active&&!takes_pad){
-            (void)send_pad(fd,false,0,0);pad_active=false;
+            if(send_pad(fd,false,(Pad){0})<0){disconnected=true;break;}
+            pad_active=false;previous=(Pad){0};
         }
-        if(p&&p->waiting_idr&&!atomic_load(&p->failed)&&now-last_key>=500){
-            if(dl_sft_keyframe(fd)<0){printf("Keyframe request failed\n");break;}
+        if(p&&atomic_load(&p->waiting_idr)&&now-last_key>=500){
+            if(dl_sft_keyframe(fd)<0){disconnected=true;break;}
             last_key=now;
         }
-        dl_sft_packet h;
-        int r=dl_sft_read(fd,&h,packet,DL_SFT_CAP);
-        if(r<0){printf("Read %d; errno=%d (%s)\n",r,errno,dl_net_stage());break;}
-        packets++;
-        if(!(h.flags&DL_SFT_AUDIO)||(h.flags&DL_SFT_STATUS))takes_pad=(h.flags&DL_SFT_INPUT)!=0;
-        if(h.flags&DL_SFT_STATUS){
-            size_t m=h.length>8?h.length-8:0;
-            if(m>64)m=64;memcpy(reason,packet+8,m);reason[m]='\0';
-        }else if(h.flags&DL_SFT_AUDIO){audio++;}
-        else if(h.flags&DL_SFT_VIDEO){
-            video++;
-            if(p)pipeline_push(p,&h,packet,osGetTime());
-            else decode_packet(&probe,packet,h.length,false,&last,&sps_count,&idr);
-        }
-        /* The receiver keeps taking compressed AUs while the worker decodes.
-         * Present only the most recent completed source, never a frame FIFO. */
+        bool drawn=false;
         if(p){
             bool fresh=false;SourceFrame *fr=pipeline_latest(p,&fresh);
             if(fr&&(fresh||redraw)){
                 u64 begun=osGetTime();
                 if(draw(fr->pixels,fr->w,fr->h,fr->stride)){
-                    if(fresh)presented++;
+                    drawn=true;if(fresh)presented++;
                     render_ms=(unsigned)(osGetTime()-begun);
                     client_ms=(unsigned)(osGetTime()-fr->received);
                     host_ms=fr->host_age/1000u;
@@ -533,39 +584,29 @@ static void run(bool decode,bool control){
             }
         }
         now=osGetTime();
-        if(now-last_ui>=1000){
-            unsigned fps=(unsigned)((presented-prev_shown)*1000ull/(now-last_ui));
-            prev_shown=presented;last_ui=now;
-            DecodeStats s=p?pipeline_stats(p):(DecodeStats){last,0,0,sps_count,idr,0,false,false};
-            consoleClear();
-            printf("DualLink v" DL_APP_VERSION "  |  %s\n",decode?"PLAY":"PROBE");
-            printf("%s:%d | pad %s\n",ip,DL_SFT_PORT,pad_active?"ON":takes_pad?"ready":"off");
-            if(s.sps_count)printf("%ux%u p%u L%u refs%u\n",s.last.width,s.last.height,s.last.profile,s.last.level,s.last.refs);
-            else printf("Waiting for H264 SPS...\n");
-            if(p){
-                unsigned depth=atomic_load(&p->head)-atomic_load(&p->tail);
-                printf("FPS %u | MVD %u | shown %u\n",fps,s.decoded,presented);
-                printf("Queue %u/%u | drops %u\n",depth,QUEUE_CAP,atomic_load(&p->dropped));
-                printf("Host %ums | client %ums\n",host_ms,client_ms);
-                printf("Draw %ums | core %d\n",render_ms,p->core);
-                printf("MVD %s %08lx err %u\n",s.active?"ON":s.fatal?"STOP":"WAIT",(unsigned long)s.status,s.errors);
-                if(p->waiting_idr)printf("Waiting for fresh keyframe\n");
-                else printf("Video %u | audio %u (muted)\n",video,audio);
-            }else printf("Video %u IDR %u SPS %u\nAudio %u | packets %u\nNo hardware decode\n",video,s.idr,s.sps_count,audio,packets);
-            if(s.sps_count&&!allowed(&s.last))printf("Stream not 3DS-compatible\n");
-            if(reason[0])printf("%.38s\n",reason);
-            printf("Filter %s | %s\n",smooth?"bilinear":"nearest",zoom?"zoom":"fit");
-            printf("Touch upper area to pan zoom\nSTART+SELECT: disconnect\n");
-            touch_ui();ui();
+        if(now-last_fps>=1000){
+            fps=(unsigned)((presented-prev_shown)*1000ull/(now-last_fps));
+            prev_shown=presented;last_fps=now;
         }
-        if(!decode&&!control&&now-start>30000)break;
+        if(!last_ui||now-last_ui>=125){
+            unsigned depth=p?atomic_load(&p->head)-atomic_load(&p->tail):0;
+            unsigned drops=p?atomic_load(&p->dropped):0;
+            stream_panel(ip,fps,host_ms,client_ms,render_ms,depth,drops,pad_active,
+                atomic_load(&r.audio_ready)&&atomic_load(&r.audio)>0,muted,!smooth,zoom,details,extra,
+                pad.lx/1024,pad.ly/1024,pad.rx/1024,pad.ry/1024,false);
+            last_ui=now;
+        }
+        if(!decode&&now-start>30000)break;
+        if(!drawn)gspWaitForVBlank();
     }
-    if(pad_active)(void)send_pad(fd,false,0,0);
-    close(fd);free(packet);pipeline_stop(p);
-    consoleClear();printf("Ended: %u video, %u shown\n",video,presented);
+    if(pad_active)(void)send_pad(fd,false,(Pad){0});
+    receiver_stop(&r);close(fd);pipeline_stop(p);
+    if(disconnected)snprintf(notice,sizeof notice,"STREAM LOST / RECONNECT");
+    else if(!decode)snprintf(notice,sizeof notice,"PROBE: V %u / A %u",atomic_load(&r.video),atomic_load(&r.audio));
+    else snprintf(notice,sizeof notice,"SESSION ENDED");
 }
 int main(void){
-    gfxInit(GSP_RGB565_OES,GSP_BGR8_OES,false);
+    gfxInit(GSP_RGB565_OES,GSP_RGB565_OES,false);
     gfxSetDoubleBuffering(GFX_TOP,true);consoleInit(GFX_BOTTOM,NULL);
     gfxSetDoubleBuffering(GFX_BOTTOM,false);clear_top();
     bool is_new=false;
@@ -580,28 +621,36 @@ int main(void){
     if(dl_update(false)){socExit();free(mem);gfxExit();return 0;}
     consoleClear();
 #endif
-    printf("DualLink Frame Tap v" DL_APP_VERSION "\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
-#ifdef DL_CIA
-    printf("SELECT: check updates\n");
-#endif
+    load_ip();
+    menu_top();menu_bottom(DL_APP_VERSION,ip,notice);
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
         if(down&KEY_START)break;
+        if(down&KEY_TOUCH){
+            touchPosition t;hidTouchRead(&t);
+            if(t.py>=76&&t.py<120)down|=KEY_A;
+            else if(t.py>=128&&t.py<162)down|=t.px<160?KEY_Y:KEY_X;
+            else if(t.py>=169&&t.py<201)down|=KEY_SELECT;
+        }
 #ifdef DL_CIA
         if(down&KEY_SELECT){
+            consoleInit(GFX_BOTTOM,NULL);
             if(dl_update(true))break;
-            consoleClear();printf("DualLink v" DL_APP_VERSION "\nA: video Y: play X: probe\nSELECT: check updates\nSTART: exit\n");
-            ui();continue;
+            menu_bottom(DL_APP_VERSION,ip,notice);continue;
         }
 #endif
-        if((down&(KEY_A|KEY_X|KEY_Y))&&keyboard()){
-            run(!(down&KEY_X),(down&KEY_Y)!=0);
-            printf("A: video Y: play X: probe\nSTART: exit\n");
-#ifdef DL_CIA
-            printf("SELECT: check updates\n");
-#endif
+        if(down&(KEY_A|KEY_Y|KEY_X)){
+            bool edit=(down&KEY_Y)||!ip[0];
+            if(edit){
+                if(!keyboard()){menu_bottom(DL_APP_VERSION,ip,notice);continue;}
+                save_ip();
+                if(down&KEY_Y){menu_bottom(DL_APP_VERSION,ip,"ADDRESS SAVED");continue;}
+            }
+            run(!(down&KEY_X),!(down&KEY_X));
+            menu_top();menu_bottom(DL_APP_VERSION,ip,notice);
         }
-        ui();
+        gspWaitForVBlank();
     }
     socExit();free(mem);gfxExit();return 0;
 }
+

@@ -41,6 +41,10 @@ jobs:
         with:
           name: DualLink-ELF
           path: 3ds
+      - name: Test virtual controller encoding
+        run: |
+          cc -O2 -Wall -Wextra -Werror -std=c11 -Icommon tests/test_pad.c common/sft.c common/net.c common/link.c -o /tmp/test_pad
+          /tmp/test_pad
       - name: Download and verify pinned packaging tools
         run: |
           set -euxo pipefail
@@ -115,3 +119,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m "Publish DualLink CIA update $ver"
           git push origin HEAD:main
+
