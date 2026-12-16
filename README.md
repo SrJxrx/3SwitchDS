@@ -1,6 +1,8 @@
 # DualLink — diagnóstico de vídeo y conexión directa Switch ↔ 3DS
 
-## Estado de v0.2.3 (Host) / v0.2.2 (Client)
+## Estado de v0.2.4 (Host) / v0.2.2 (Client)
+
+La prueba del Host 0.2.3 en la Switch real confirmó BSD y NIFM correctos, escucha TCP 37842, pero `socket()` devolvió ENOBUFS (105) al intentar crear el listener 8080. El Host 0.2.4 amplía el factor de reserva de búferes BSD de 1 a 4 (A), o 8 (B, al iniciar), manteniendo los tamaños TCP fijos y una sola sesión IPC. Muestra el puerto HTTP efectivamente abierto. Es una corrección basada en el error observado; falta comprobarla en hardware.
 
 Pruebas en hardware de Jeremy: MVD decodificó barras de color H.264 400×224; Boot Test y Host 0.2.1 iniciaron en la Switch 22.5.0. El cliente 0.2.2 obtuvo IPv4 local, pero la conexión TCP agotó el tiempo de espera antes de confirmar el socket. El nuevo Host 0.2.3 usa un buffer de dirección explícito en `accept`, comprueba `getsockname` y los flags no bloqueantes, muestra NIFM/IP/máscara/puerta de enlace y registra errores de accept/recv. Acepta un GET HTTP local tanto en TCP 8080 como en el puerto del demo 37842, con una respuesta de texto fija; no expone archivos. X solicita NIFM opcionalmente, sin exigir ese paso para LAN. Y refresca IP y estado. El cliente 0.2.2 sigue siendo compatible con el demo. Todavía no se ha validado este Host nuevo en la consola física.
 

@@ -63,6 +63,7 @@ static int open_listener(unsigned port) {
     Result br=socketGetLastResult();
     if(fd<0){
         printf("TCP %u: %s error %d (%08x)\n",port,dl_net_stage(),e,(unsigned)br);
+        if(e==ENOBUFS) printf("ENOBUFS: socket buffers exhausted.\n");
         diag_log(LOG,"listen %u stage=%s errno=%d bsd=%08x",port,dl_net_stage(),e,(unsigned)br);
         return -1;
     }
@@ -95,6 +96,7 @@ static void try_accept(Listener *l, Client *c) {
     if(fd<0){
         if(!again(e) && (e!=l->last_error || now-l->last_log>=5000)){
             printf("Accept %u: errno=%d BSD=%08x (%s)\n",l->port,e,(unsigned)br,dl_net_stage());
+            if(e==ENOBUFS)printf("ENOBUFS: exit and retry with B.\n");
             diag_log(LOG,"accept %u errno=%d BSD=%08x stage=%s",l->port,e,(unsigned)br,dl_net_stage());
             l->last_error=e; l->last_log=now;
         }
@@ -128,7 +130,7 @@ static void send_http(Client *c) {
     if(strncmp(req,"GET ",4) && strncmp(req,"HEAD ",5)){
         disconnect(c,"not an HTTP GET/HEAD");return;
     }
-    static const char body[]="DualLink Host 0.2.3 OK\nLocal TCP connection received by your Nintendo Switch.\n";
+    static const char body[]="DualLink Host 0.2.4 OK\nLocal TCP connection received by your Nintendo Switch.\n";
     char response[512];
     int bytes=snprintf(response,sizeof response,
         "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: %zu\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n%s",
@@ -179,12 +181,12 @@ static void service_client(Client *c, dl_scene *scene, unsigned *frames) {
 
 int main(void) {
     diag_begin(LOG);
-    diag_log(LOG,"host 0.2.3 main entered");
+    diag_log(LOG,"host 0.2.4 main entered");
     consoleInit(NULL);
     padConfigureInput(1,HidNpadStyleSet_NpadStandard);
     PadState pad; padInitializeDefault(&pad);
-    printf("DualLink Host 0.2.3 - LAN diagnostic\n");
-    printf("Boot OK. A: network  +: exit\n");
+    printf("DualLink Host 0.2.4 - LAN diagnostic\n");
+    printf("Boot OK. A: 4 buffers  B: 8 buffers  +: exit\n");
     consoleUpdate(NULL);
 
     bool sockets_ready=false, attempted=false;
@@ -196,12 +198,18 @@ int main(void) {
         padUpdate(&pad);
         u64 down=padGetButtonsDown(&pad);
         if(down&HidNpadButton_Plus)break;
-        if(!attempted&&(down&HidNpadButton_A)){
+        if(!attempted&&(down&(HidNpadButton_A|HidNpadButton_B))){
             attempted=true;
-            printf("Initializing BSD (proven config)...\n"); consoleUpdate(NULL);
             SocketInitConfig cfg=*socketGetDefaultInitConfig();
-            cfg.num_bsd_sessions=1; cfg.sb_efficiency=1;
+            /* Preserve the small fixed TCP buffers and single IPC session.
+             * An efficiency of 1 exhausted the pool after the first socket
+             * on real hardware. Use the standard factor 4, or 8 if selected. */
+            cfg.num_bsd_sessions=1;
+            cfg.sb_efficiency=(down&HidNpadButton_B)?8:4;
             cfg.tcp_tx_buf_max_size=0; cfg.tcp_rx_buf_max_size=0;
+            printf("Initializing BSD: buffer factor=%u\n",(unsigned)cfg.sb_efficiency);
+            consoleUpdate(NULL);
+            diag_log(LOG,"BSD config efficiency=%u sessions=%u",(unsigned)cfg.sb_efficiency,(unsigned)cfg.num_bsd_sessions);
             Result rc=socketInitialize(&cfg); diag_log(LOG,"socketInitialize=%08x",(unsigned)rc);
             printf("BSD result: %08x\n",(unsigned)rc);
             if(R_SUCCEEDED(rc)){
@@ -212,8 +220,10 @@ int main(void) {
                 report_ip();
                 demo.fd=open_listener(DL_PORT);
                 http.fd=open_listener(HTTP_PORT);
-                printf("Phone: http://%s:%d/\n",address,HTTP_PORT);
-                printf("3DS: %s:%d\n",address,DL_PORT);
+                if(http.fd>=0) printf("Phone: http://%s:%d/\n",address,HTTP_PORT);
+                else if(demo.fd>=0) printf("Phone: http://%s:%d/\n",address,DL_PORT);
+                else printf("No listeners. Exit and retry with B.\n");
+                if(demo.fd>=0) printf("3DS: %s:%d\n",address,DL_PORT);
                 printf("Y: refresh IP; X: optional NIFM request\n");
                 heartbeat=ms();
             }

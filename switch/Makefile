@@ -13,7 +13,7 @@ DualLinkHost.elf: main.c diaglog.h ../common/link.c ../common/net.c ../common/li
 DualLinkBootTest.elf: boot_test.c diaglog.h
 	$(CC) $(CFLAGS) boot_test.c $(LDFLAGS) -lnx -o $@
 DualLinkHost.nacp: Makefile
-	$(TOOLS)/nacptool --create "DualLink Host" "DualLink" "0.2.3" $@
+	$(TOOLS)/nacptool --create "DualLink Host" "DualLink" "0.2.4" $@
 DualLinkBootTest.nacp: Makefile
 	$(TOOLS)/nacptool --create "DualLink Boot Test" "DualLink" "0.2.1" $@
 %.nro: %.elf %.nacp
