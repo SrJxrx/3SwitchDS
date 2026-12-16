@@ -2,6 +2,14 @@
 
 Standalone Switch host beta, based on **Switch Frame Tap v0.7.26**.
 
+### What is new in v0.5.6
+
+- Graphical native Switch dashboard with touch controls, connection state, IP and launch diagnostics (Host v0.1.1).
+- Fix the previous default that held capture on the old app after entering HOME: enable the upstream HOME/game handoff at boot and config reload.
+- Experimental in-app host updater: check GitHub releases with L, verify SHA-256, stage allowed files with backups while the host is stopped.
+- CIA version bumped for the synchronized release; client streaming behavior is unchanged.
+- Hardware verification of the new UI and handoff is still pending.
+
 ### Install on New 3DS with FBI
 
 Open **FBI → Remote Install → Scan QR Code** and scan the permanent QR below. It installs the latest verified 3SwitchDS client, not necessarily the version of this release. To install this exact version, use the CIA attachment.

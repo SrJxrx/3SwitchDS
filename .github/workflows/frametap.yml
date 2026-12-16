@@ -47,12 +47,18 @@ jobs:
         run: |
           set -euxo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y python3-pil zip
+          sudo apt-get install -y python3-pil zip fonts-dejavu-core
           /usr/bin/python3 host-manager/icon.py
+          /usr/bin/python3 host-manager/fontgen.py
+          cp /usr/share/doc/fonts-dejavu-core/copyright host-manager/FONT-LICENSE.txt
+          cc -std=c11 -Wall -Wextra -Werror -O2 host-manager/ui.c host-manager/preview.c -o /tmp/host-preview
+          /tmp/host-preview /tmp/host-ready.ppm
+          /tmp/host-preview /tmp/host-offline.ppm offline
           docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/upstream":/w -w /w/tier4/donor devkitpro/devkita64:latest bash -lc 'make -j4'
           docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/host-manager":/w -w /w devkitpro/devkita64:latest bash -lc 'make -j4'
           test -s upstream/tier4/donor/sft-donor.nsp
           test -s host-manager/3SwitchDS.nro
+          test "$(awk '/^#define HOST_RELEASE / {print $3}' host-manager/updater.h)" = "$(awk '/^#define DL_CIA_VERSION_TEXT / {print $3}' 3ds/version.h)"
       - name: Package self-contained SD layout and corresponding source
         run: |
           set -euxo pipefail
@@ -63,7 +69,7 @@ jobs:
           cp upstream/tier4/donor/sft-donor.nsp stage/atmosphere/contents/4200000000035D51/exefs.nsp
           : > stage/atmosphere/contents/4200000000035D51/flags/boot2.flag
           printf '%s\n' '{"name":"3SwitchDS Host","tid":"4200000000035D51","requires_reboot":true}' > stage/atmosphere/contents/4200000000035D51/toolbox.json
-          cp host-manager/3SwitchDS.nro stage/switch/3switchds/
+          cp host-manager/3SwitchDS.nro host-manager/FONT-LICENSE.txt stage/switch/3switchds/
           cp frametap/INSTALL.md stage/switch/3switchds/LEEME.md
           cp upstream/LICENSE stage/switch/3switchds/LICENSE.txt
           cp upstream/NOTICE stage/switch/3switchds/NOTICE.txt
@@ -86,7 +92,7 @@ jobs:
           mkdir -p source/common
           cp common/h264.c common/h264.h source/common/
           cp -r host-manager source/
-          rm -f source/host-manager/3SwitchDS.elf source/host-manager/3SwitchDS.nro source/host-manager/3SwitchDS.nacp source/host-manager/icon.jpg
+          rm -f source/host-manager/3SwitchDS.elf source/host-manager/3SwitchDS.nro source/host-manager/3SwitchDS.nacp source/host-manager/icon.jpg source/host-manager/fonts.generated.h
           git -C upstream diff > source/upstream-changes.patch
           cp .github/workflows/frametap.yml source/build-workflow.yml
           (cd source; zip -qr ../dist/3SwitchDS-Host-source.zip .)
@@ -148,6 +154,6 @@ jobs:
             echo "Version already released; bump 3ds/version.h for the next release"
             exit 0
           fi
-          gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease --title "3SwitchDS $tag | Standalone Host beta" --notes-file frametap/RELEASE.md \
+          gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease --title "3SwitchDS $tag | Graphical Host and HOME fix" --notes-file frametap/RELEASE.md \
             dist/3SwitchDS-New3DS.cia dist/3SwitchDS-Switch.zip \
             dist/3SwitchDS-Recovery.cia dist/3SwitchDS-Host-source.zip dist/SHA256SUMS.txt

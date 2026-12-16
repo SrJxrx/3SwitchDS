@@ -63,3 +63,7 @@ Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA]
 ## Compilar
 `make test`, `make 3ds`, `make switch`. Los workflows compilan los artifacts nativos. El workflow CIA utiliza una versión inmutable por cada incremento de `3ds/version.h`; incrementa la versión también para distribuir cambios del host. La Release combina el CIA verificado con el ZIP del host compilado y sus correspondientes fuentes. Los binarios de actualización se publican únicamente si el repositorio es público y el build de main supera las comprobaciones. El histórico del prototipo se conserva en [docs/prototype-history.md](docs/prototype-history.md).
 
+
+## Host v0.1.1 (release 0.5.6)
+
+Nueva interfaz gráfica táctil, corrección de transición HOME/juegos y opción **L / Updates**. Para instalar una actualización del host, desactiva su inicio automático y reinicia; después comprueba e instala desde el manager. No requiere volver a descargar el ZIP manualmente una vez instalado este host. Consulta [instrucciones](frametap/INSTALL.md). Verificación en consola pendiente.

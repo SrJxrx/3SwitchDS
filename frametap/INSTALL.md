@@ -1,9 +1,10 @@
-# 3SwitchDS Host 0.1.0-beta — Switch
+# 3SwitchDS Host 0.1.1-beta — Switch
 
 Standalone adaptation of Switch Frame Tap v0.7.26 (TomasUribe, GPL-2.0-only).
 This beta compiles from pinned sources. The earlier 0.7.22 adaptation was tested on
 Switch 22.5.0 / Atmosphère 1.12.2 and New 3DS XL. The new identity and v0.7.26
 capture stack still need hardware testing. No firmware update is required.
+The host now enables the HOME/game capture handoff at boot and at configuration reload, including existing installations.
 
 ## Install
 
@@ -16,10 +17,10 @@ capture stack still need hardware testing. No firmware update is required.
 3. Boot EmuMMC normally. The memory helper waits for the HOME menu and checks
    free system memory before starting the host. It refuses to start if original
    Frame Tap is enabled or running. Wait approximately 30 seconds.
-4. Open **3SwitchDS Host** from the Homebrew Menu. It shows the IP, port 9950,
+4. Open **3SwitchDS Host** from the Homebrew Menu. The graphical dashboard shows the IP, port 9950,
    installation and launcher status, and whether a viewer is connected.
    A toggles streaming, Y toggles auto-start (reboot required), X refreshes,
-   + closes the manager. You can return to HOME and open games.
+   + closes the manager. All four controls also support touch. You can return to HOME and open games.
 5. In New 3DS, open 3SwitchDS, enter the displayed IP with Y if needed, then A
    to connect. Both consoles must be on the same trusted private LAN.
 
@@ -29,6 +30,10 @@ neutral-input watchdog is retained. It still needs physical verification;
 neither 60 fps nor lower latency is guaranteed. This beta does not include
 an overlay or optional third-party DVR sound patches, so sound in some
 games may be limited. Never forward the stream port to the Internet.
+
+## Update without copying a ZIP manually
+
+In the graphical manager press L / Updates to check the official 3SwitchDS GitHub releases. If a newer release exists, turn auto-start OFF and restart the Switch so neither 3SwitchDS module is resident. Reopen the manager and press L twice (check, then confirm install). It checks the release SHA-256, stages only its explicitly allowed files, keeps backups, and leaves the auto-start flag off. Exit and reopen the new manager, enable auto-start, and reboot. The updater is experimental and requires internet access to GitHub; the original ZIP remains a recovery option. It never changes other sysmodules or existing settings. If interrupted during installation, keep auto-start off, restore matching .3swds-backup files or reinstall the full ZIP manually, then remove config/3switchds/update-incomplete only after confirming all host files match.
 
 ## Recover or uninstall
 

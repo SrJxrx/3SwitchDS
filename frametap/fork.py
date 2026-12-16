@@ -14,7 +14,7 @@ HELPER = "4200000000035D51"
 OLD_HOST = "0100000000000C20"
 OLD_HELPER = "0100000000000C21"
 SERVICE = "3swds"
-DEFAULTS = "connection = network\nhome_menu = 1\noverlays = 1\nviewer_input = 1\naudio = 1\ndetach_on_home = 0\nmax_resolution = 720\nkeyframe_interval = 60\nstart_delay = 20\nmemory_boost = 0\n"
+DEFAULTS = "connection = network\nhome_menu = 1\noverlays = 1\nviewer_input = 1\naudio = 1\ndetach_on_home = 1\nmax_resolution = 720\nkeyframe_interval = 60\nstart_delay = 20\nmemory_boost = 0\n"
 
 def isolate(root):
     dirs = [root/"tier4/applet-mitm", root/"tier4/donor"]
@@ -51,7 +51,7 @@ def isolate(root):
             constexpr const char default_ini[] = '''+json.dumps(DEFAULTS)+''';
             g_arm_len = mitm::applet::armfile::BuildReleaseArm(n ? ini : default_ini,
                 n ? n : sizeof(default_ini)-1, g_arm_buf, sizeof(g_arm_buf));''')
-    main.write_text(t)
+    # Dedicated Remote Play must hand off from the old game to HOME, even\n    # if an existing config retained the v0.1.0 default. Apply at boot and reload.\n    t=exact(t, 'mitm::applet::g_detach_on_home = !mitm::applet::armfile::Contains(g_arm_buf, g_arm_len, "nodethome");',\n            'mitm::applet::g_detach_on_home = true;' )\n    t=exact(t, 'mitm::applet::g_detach_on_home = !ArmFileContains("nodethome");',\n            'mitm::applet::g_detach_on_home = true;' )\n    main.write_text(t)
     net=src/"applet_mitm_net.cpp"
     net.write_text(exact(net.read_text(),"SFTAP1 %s %u Switch Frame Tap","SFTAP1 %s %u 3SwitchDS Host"))
     launcher=root/"tier4/donor/source/launcher.c"
