@@ -15,6 +15,8 @@
 #define MAX_WORK (32u*1024u*1024u)
 typedef struct {
     bool active, have_sps, have_pps, have_idr, fatal;
+    uint8_t sps_cache[256],pps_cache[256];
+    size_t sps_len,pps_len;
     dl_sps sps;
     MVDSTD_Config config;
     void *in_raw,*out_raw;
@@ -35,6 +37,7 @@ static void close_decoder(Decoder *d){
     if(d->in_raw)linearFree(d->in_raw);
     if(d->out_raw)linearFree(d->out_raw);
     d->active=d->have_sps=d->have_pps=d->have_idr=false;
+    d->sps_len=d->pps_len=0;
     d->in_raw=d->out_raw=NULL;d->in=NULL;d->out=NULL;d->pixels=d->bytes=0;
 }
 static int level_id(unsigned n){
@@ -48,10 +51,15 @@ static int level_id(unsigned n){
         case 42:return MVD_H264_LEVEL_4_2;default:return -1;
     }
 }
+/* Conservative progressive Baseline/Main envelope inspired by the
+ * hardware-validated 3DSRP restrictions. 720p High is not passed to MVD.
+ * No cropping until padded output/cropping is implemented and verified. */
 static bool allowed(const dl_sps *s){
-    return s->width>=16&&s->height>=16&&s->coded_width==s->width&&s->coded_height==s->height&&
-           s->width<=1280&&s->height<=720&&s->progressive&&s->chroma==1&&s->bit_depth==8&&
-           s->refs<=4&&(s->profile==66||s->profile==77||s->profile==100)&&level_id(s->level)>=0;
+    uint64_t mb=(uint64_t)(s->coded_width/16)*(s->coded_height/16);
+    return s->width>=48&&s->height>=48&&s->coded_width==s->width&&s->coded_height==s->height&&
+           s->width<=848&&s->height<=480&&s->progressive&&s->chroma==1&&s->bit_depth==8&&
+           s->refs<=4&&mb<=1700&&mb*s->refs*384<=6u*1024u*1024u&&
+           (s->profile==66||s->profile==77)&&s->level<=31&&level_id(s->level)>=0;
 }
 static bool same_format(const dl_sps *a,const dl_sps *b){
     return a->width==b->width&&a->height==b->height&&a->profile==b->profile&&a->level==b->level&&a->refs==b->refs;
@@ -79,9 +87,8 @@ static bool open_decoder(Decoder *d,const dl_sps *s){
     printf("MVD init: %08lx\n",(unsigned long)d->last);ui();
     if(d->last)goto fail;
     d->active=true;
-    mvdstdGenerateDefaultConfig(&d->config,s->coded_width,s->coded_height,s->coded_width,s->coded_height,NULL,(u32*)d->out,NULL);
-    d->last=MVDSTD_SetConfig(&d->config);
-    if(d->last!=MVD_STATUS_OK&&d->last!=0)goto fail;
+    mvdstdGenerateDefaultConfig(&d->config,s->coded_width,s->coded_height,s->coded_width,s->coded_height,NULL,NULL,NULL);
+    d->config.physaddr_outdata0=osConvertVirtToPhys(d->out);
     return true;
 fail:
     printf("MVD setup stopped: %08lx\n",(unsigned long)d->last);
@@ -135,8 +142,11 @@ static bool render_picture(Decoder *d){
     }
     return false;
 }
+/* One complete access unit per video packet. Parameter NALs go separately;
+ * all picture slices are assembled before the hardware sees the picture. */
 static void decode_packet(Decoder *d,const uint8_t *data,size_t n,bool decode,dl_sps *last,unsigned *sps_count,unsigned *idr){
-    size_t pos=0;dl_nal nal;bool slice=false;
+    size_t pos=0;dl_nal nal;bool picture=false,key=false;
+    /* Validate parameter sets before submitting any picture. */
     while(dl_next_nal(data,n,&pos,&nal)){
         if(nal.type==7){
             dl_sps s;
@@ -146,31 +156,46 @@ static void decode_packet(Decoder *d,const uint8_t *data,size_t n,bool decode,dl
             }
             *last=s;(*sps_count)++;
             if(!decode||d->fatal)continue;
-            if(!allowed(&s)){
-                close_decoder(d);d->sps=s;
-                continue;
-            }
-            if(!d->active||!same_format(&s,&d->sps)){
+            if(!allowed(&s)){close_decoder(d);d->sps=s;continue;}
+            if(nal.size>sizeof d->sps_cache)goto failed;
+            bool changed=d->have_sps&&(d->sps_len!=nal.size||memcmp(d->sps_cache,nal.data,nal.size));
+            if(!d->active||!same_format(&s,&d->sps)||changed){
                 if(!open_decoder(d,&s))continue;
             }
-            if(!feed(d,&nal))goto failed;
-            d->have_sps=true;
-        }else if(nal.type==8){
-            if(decode&&d->active&&d->have_sps){
+            if(!d->have_sps){
                 if(!feed(d,&nal))goto failed;
-                d->have_pps=true;
+                memcpy(d->sps_cache,nal.data,nal.size);d->sps_len=nal.size;d->have_sps=true;
+            }
+        }else if(nal.type==8&&decode&&d->active&&d->have_sps){
+            if(nal.size>sizeof d->pps_cache)goto failed;
+            if(d->have_pps){
+                if(d->pps_len!=nal.size||memcmp(d->pps_cache,nal.data,nal.size))goto failed;
+            }else{
+                if(!feed(d,&nal))goto failed;
+                memcpy(d->pps_cache,nal.data,nal.size);d->pps_len=nal.size;d->have_pps=true;
             }
         }else if(nal.type==5||nal.type==1){
-            if(nal.type==5)(*idr)++;
-            if(!decode||!d->active||!d->have_sps||!d->have_pps)continue;
-            if(nal.type==5)d->have_idr=true;
-            if(!d->have_idr)continue;
-            if(!slice&&!prepare_picture(d))goto failed;
-            if(!feed(d,&nal))goto failed;
-            slice=true;
+            picture=true;if(nal.type==5){key=true;(*idr)++;}
         }
     }
-    if(slice&&d->active&&!render_picture(d))goto failed;
+    if(!picture||!decode||!d->active||!d->have_sps||!d->have_pps)return;
+    if(!d->have_idr&&!key)return;
+    size_t total=0;pos=0;
+    while(dl_next_nal(data,n,&pos,&nal)){
+        if(nal.type==7||nal.type==8)continue;
+        if(nal.size>NAL_CAP-3||total>NAL_CAP-3-nal.size)goto failed;
+        d->in[total++]=0;d->in[total++]=0;d->in[total++]=1;
+        memcpy(d->in+total,nal.data,nal.size);total+=nal.size;
+    }
+    if(!total||!prepare_picture(d))goto failed;
+    memset(d->in+total,0,64);
+    if(R_FAILED(GSPGPU_FlushDataCache(d->in,total+64)))goto failed;
+    d->last=MVDSTD_SetConfig(&d->config);
+    if(d->last!=MVD_STATUS_OK&&d->last!=0)goto failed;
+    d->last=mvdstdProcessVideoFrame(d->in,total,0,NULL);
+    if(!MVD_CHECKNALUPROC_SUCCESS(d->last))goto failed;
+    d->have_idr=true;
+    if(!render_picture(d))goto failed;
     return;
 failed:
     printf("MVD stopped: %08lx\n",(unsigned long)d->last);
@@ -249,7 +274,7 @@ static void run(bool decode,bool control){
         if(now-last_ui>=1000){
             unsigned fps=d.shown-prev_shown;prev_shown=d.shown;last_ui=now;
             consoleClear();
-            printf("DualLink Frame Tap v0.3\n");
+            printf("DualLink Frame Tap v0.3.1\n");
             printf("Mode %s | input %s\n",decode?"MVD":"Probe",pad_active?"ON":takes_pad?"available":"off");
             printf("TCP %s:%d\n",ip,DL_SFT_PORT);
             if(sps_count)printf("%ux%u p%u L%u refs%u\n",last.width,last.height,last.profile,last.level,last.refs);
@@ -258,7 +283,7 @@ static void run(bool decode,bool control){
             printf("Bytes %llu | recv %u\n",(unsigned long long)bytes,packets);
             if(decode)printf("MVD %s | frames %u / ~%ufps\nstatus %08lx | err %u\n",d.active?"active":d.fatal?"stopped":"waiting",d.shown,fps,(unsigned long)d.last,d.errors);
             else printf("Probe only: no decoding\n");
-            if(sps_count&&!allowed(&last))printf("SPS outside MVD test limits\n");
+            if(sps_count&&!allowed(&last))printf("Stream not 3DS-compatible.\nNeeds <=848x480 Baseline/Main.\n");
             if(reason[0])printf("Status: %.37s\n",reason);
             printf("START+SELECT: disconnect\nTouch bottom left: HOME\nTouch bottom right: stop\n");
             ui();
@@ -279,7 +304,7 @@ int main(void){
     }
     u32 *mem=memalign(0x1000,NET_MEM);Result rc=mem?socInit(mem,NET_MEM):-1;
     if(R_FAILED(rc)){printf("SOC init error %08lx\n",(unsigned long)rc);while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;ui();}free(mem);gfxExit();return 1;}
-    printf("DualLink Frame Tap v0.3\nA: experimental video\nY: video + remote controls\nX: stream probe (30 sec)\nSTART: exit\n");
+    printf("DualLink Frame Tap v0.3.1\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
         if(down&KEY_START)break;
