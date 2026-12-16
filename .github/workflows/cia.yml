@@ -1,0 +1,59 @@
+name: Build DualLink native CIA
+on:
+  push:
+    paths:
+      - '3ds/**'
+      - 'common/**'
+      - '.github/workflows/cia.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  elf:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -C 3ds DualLinkFrameTap.elf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DualLink-ELF
+          path: 3ds/DualLinkFrameTap.elf
+          if-no-files-found: error
+  cia:
+    needs: elf
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DualLink-ELF
+          path: 3ds
+      - name: Download and verify pinned packaging tools
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/dl-tools/makerom /tmp/dl-tools/bannertool
+          curl -fL --retry 3 https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-ubuntu_x86_64.zip -o /tmp/makerom.zip
+          echo '287b809dec064e0ad597e3d272c49ecb7eed41693d5ee6fef9d8a8aa24c2497e  /tmp/makerom.zip' | sha256sum -c -
+          unzip -q /tmp/makerom.zip -d /tmp/dl-tools/makerom
+          curl -fL --retry 3 https://github.com/carstene1ns/3ds-bannertool/releases/download/1.2.3/bannertool-1.2.3-linux.tar.gz -o /tmp/bannertool.tar.gz
+          echo '748519d200519db18e9fd00c332ac32f5411e41230258291e89953a76c1f7155  /tmp/bannertool.tar.gz' | sha256sum -c -
+          tar -xzf /tmp/bannertool.tar.gz -C /tmp/dl-tools/bannertool
+          MAKEROM=$(find /tmp/dl-tools/makerom -type f -name makerom -print -quit)
+          BANNERTOOL=$(find /tmp/dl-tools/bannertool -type f -name bannertool -print -quit)
+          test -n "$MAKEROM" && test -n "$BANNERTOOL"
+          chmod +x "$MAKEROM" "$BANNERTOOL"
+          echo "MAKEROM=$MAKEROM" >> "$GITHUB_ENV"
+          echo "BANNERTOOL=$BANNERTOOL" >> "$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-pil fonts-dejavu-core libpng16-16t64 libvorbis0a libogg0 libvorbisenc2 libvorbisfile3
+      - name: Package and verify native CIA
+        run: /usr/bin/python3 3ds/package_cia.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DualLink-CIA
+          path: |
+            3ds/DualLink.cia
+            3ds/DualLink.cia.sha256
+            3ds/CIA-INSTALL.md
+          if-no-files-found: error
