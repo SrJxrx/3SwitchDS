@@ -19,5 +19,9 @@ DualLinkFrameTap.elf: frametap.c ../common/sft.c ../common/sft.h ../common/net.c
 	$(CC) $(CFLAGS) frametap.c ../common/sft.c ../common/net.c ../common/link.c ../common/h264.c $(LDFLAGS) -lctru -lm -o $@
 DualLinkFrameTap.3dsx: DualLinkFrameTap.elf
 	$(DEVKITPRO)/tools/bin/3dsxtool $< $@
+DualLinkNative.elf: frametap.c updater.c version.h cia-build/ca_bundle.h ../common/sft.c ../common/net.c ../common/link.c ../common/h264.c
+	$(CC) $(CFLAGS) -DDL_CIA -I$(DEVKITPRO)/portlibs/3ds/include frametap.c updater.c ../common/sft.c ../common/net.c ../common/link.c ../common/h264.c $(LDFLAGS) -L$(DEVKITPRO)/portlibs/3ds/lib -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lctru -lm -o $@
 clean:
 	rm -f DualLinkClient.elf DualLinkClient.3dsx DualLinkMVD.elf DualLinkMVD.3dsx DualLinkFrameTap.elf DualLinkFrameTap.3dsx
+
+# Native CIA packaging adds the update client and a build-time CA bundle.

@@ -10,6 +10,13 @@
 #include "link.h"
 #include "h264.h"
 #include "sft.h"
+#ifdef DL_CIA
+#include "version.h"
+bool dl_update(bool manual);
+#define DL_APP_VERSION DL_CIA_VERSION_TEXT
+#else
+#define DL_APP_VERSION "0.4.2"
+#endif
 
 #define NET_MEM 0x100000
 #define NAL_CAP DL_SFT_CAP
@@ -531,7 +538,7 @@ static void run(bool decode,bool control){
             prev_shown=presented;last_ui=now;
             DecodeStats s=p?pipeline_stats(p):(DecodeStats){last,0,0,sps_count,idr,0,false,false};
             consoleClear();
-            printf("DualLink v0.4.2  |  %s\n",decode?"PLAY":"PROBE");
+            printf("DualLink v" DL_APP_VERSION "  |  %s\n",decode?"PLAY":"PROBE");
             printf("%s:%d | pad %s\n",ip,DL_SFT_PORT,pad_active?"ON":takes_pad?"ready":"off");
             if(s.sps_count)printf("%ux%u p%u L%u refs%u\n",s.last.width,s.last.height,s.last.profile,s.last.level,s.last.refs);
             else printf("Waiting for H264 SPS...\n");
@@ -569,13 +576,30 @@ int main(void){
     osSetSpeedupEnable(true);
     u32 *mem=memalign(0x1000,NET_MEM);Result rc=mem?socInit(mem,NET_MEM):-1;
     if(R_FAILED(rc)){printf("SOC init error %08lx\n",(unsigned long)rc);while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;ui();}free(mem);gfxExit();return 1;}
-    printf("DualLink Frame Tap v0.4.2\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
+#ifdef DL_CIA
+    if(dl_update(false)){socExit();free(mem);gfxExit();return 0;}
+    consoleClear();
+#endif
+    printf("DualLink Frame Tap v" DL_APP_VERSION "\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
+#ifdef DL_CIA
+    printf("SELECT: check updates\n");
+#endif
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
         if(down&KEY_START)break;
+#ifdef DL_CIA
+        if(down&KEY_SELECT){
+            if(dl_update(true))break;
+            consoleClear();printf("DualLink v" DL_APP_VERSION "\nA: video Y: play X: probe\nSELECT: check updates\nSTART: exit\n");
+            ui();continue;
+        }
+#endif
         if((down&(KEY_A|KEY_X|KEY_Y))&&keyboard()){
             run(!(down&KEY_X),(down&KEY_Y)!=0);
             printf("A: video Y: play X: probe\nSTART: exit\n");
+#ifdef DL_CIA
+            printf("SELECT: check updates\n");
+#endif
         }
         ui();
     }

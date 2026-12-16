@@ -14,11 +14,22 @@ jobs:
     container: devkitpro/devkitarm:latest
     steps:
       - uses: actions/checkout@v4
-      - run: make -C 3ds DualLinkFrameTap.elf
+      - name: Build native ELF with verified HTTPS updater
+        run: |
+          set -euxo pipefail
+          dkp-pacman -S --noconfirm --needed 3ds-curl 3ds-mbedtls 3ds-zlib
+          mkdir -p 3ds/cia-build
+          python3 - <<'PY'
+          from pathlib import Path
+          ca=Path('/etc/ssl/certs/ca-certificates.crt').read_bytes()
+          assert b'BEGIN CERTIFICATE' in ca
+          Path('3ds/cia-build/ca_bundle.h').write_text('static const unsigned char dl_ca_bundle[] = {\n'+','.join(str(x) for x in ca)+'\n};\n')
+          PY
+          make -C 3ds DualLinkNative.elf
       - uses: actions/upload-artifact@v4
         with:
           name: DualLink-ELF
-          path: 3ds/DualLinkFrameTap.elf
+          path: 3ds/DualLinkNative.elf
           if-no-files-found: error
   cia:
     needs: elf
@@ -56,4 +67,46 @@ jobs:
             3ds/DualLink.cia
             3ds/DualLink.cia.sha256
             3ds/CIA-INSTALL.md
+            3ds/latest.txt
           if-no-files-found: error
+  publish:
+    needs: cia
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: DualLink-CIA
+          path: dist
+      - name: Publish immutable versioned CIA and update manifest
+        run: |
+          set -euxo pipefail
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "A newer commit is present; skip publishing stale build"
+            exit 0
+          fi
+          read -r tag ver size hash < dist/latest.txt
+          test "$tag" = DLUP1
+          test "$(stat -c %s dist/DualLink.cia)" = "$size"
+          echo "$hash  dist/DualLink.cia" | sha256sum -c -
+          if [ -f updates/latest.txt ]; then
+            read -r _ previous _ < updates/latest.txt
+            if [ "$ver" -le "$previous" ]; then
+              echo "Version already published; bump version.h to publish a new update"
+              exit 0
+            fi
+          fi
+          mkdir -p updates
+          cp dist/DualLink.cia "updates/DualLink-$ver.cia"
+          cp dist/latest.txt updates/latest.txt
+          git add updates
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Publish DualLink CIA update $ver"
+          git push origin HEAD:main

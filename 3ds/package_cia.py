@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import os
 import struct
+import re
 import subprocess
 import wave
 from PIL import Image, ImageDraw, ImageFont
@@ -11,9 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 app = Path(__file__).resolve().parent
 out = app / "cia-build"
 out.mkdir(exist_ok=True)
-elf = app / "DualLinkFrameTap.elf"
+elf = app / "DualLinkNative.elf"
 if not elf.is_file():
-    raise SystemExit("Build DualLinkFrameTap.elf first")
+    raise SystemExit("Build DualLinkNative.elf first")
 
 def icon_art():
     im = Image.new("RGB", (192, 192), "#101d32")
@@ -50,7 +51,8 @@ makerom=os.environ.get("MAKEROM","makerom")
 run(bannertool,"makesmdh","-s","DualLink","-l","Switch remote play for New Nintendo 3DS","-p","DualLink","-i",out/"icon.png","-r","regionfree","-f","visible,new3ds","-o",out/"icon.icn")
 run(bannertool,"makebanner","-i",out/"banner.png","-a",out/"silence.wav","-o",out/"banner.bnr")
 cia=app/"DualLink.cia"
-run(makerom,"-f","cia","-o",cia,"-target","t","-exefslogo","-elf",elf,"-rsf",app/"cia.rsf","-ver","2","-icon",out/"icon.icn","-banner",out/"banner.bnr")
+version=int(re.search(r"^#define DL_CIA_VERSION (\d+)$",(app/"version.h").read_text(),re.M)[1])
+run(makerom,"-f","cia","-o",cia,"-target","t","-exefslogo","-elf",elf,"-rsf",app/"cia.rsf","-ver",str(version),"-icon",out/"icon.icn","-banner",out/"banner.bnr")
 data=cia.read_bytes()
 header,_,_,cert,ticket,tmd,meta,content=struct.unpack_from("<IHHIIIIQ",data)
 align=lambda n:(n+63)&~63
@@ -60,4 +62,5 @@ assert data[offset+0x100:offset+0x104]==b"NCCH","Missing NCCH"
 assert struct.unpack_from("<Q",data,offset+0x118)[0]==0x000400000F7D4200,"Unexpected title ID"
 sha=hashlib.sha256(data).hexdigest()
 (app/"DualLink.cia.sha256").write_text(sha+"  DualLink.cia\n")
+(app/"latest.txt").write_text(f"DLUP1 {version} {len(data)} {sha}\n")
 print(f"{cia.name}: {len(data)} bytes; SHA256={sha}; title ID 000400000F7D4200")
