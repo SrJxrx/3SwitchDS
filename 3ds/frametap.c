@@ -41,7 +41,7 @@ static char ip[16]="";
 /* Never swap the video surface when only the diagnostic console changes. */
 static void ui(void){
     u8 *fb=gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
-    if(fb)GSPGPU_FlushDataCache(fb,320u*240u*3u);
+    if(fb)GSPGPU_FlushDataCache(fb,320u*240u*2u);
     gfxScreenSwapBuffers(GFX_BOTTOM,false);
     gspWaitForVBlank();
 }
