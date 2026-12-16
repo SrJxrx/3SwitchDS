@@ -44,6 +44,45 @@ def box(origin, center, size, mat, angle=(0,0,0)):
             p.extend(position[j]+origin[j] for j in range(3))
             n.extend(norm)
         i.extend((offset,offset+1,offset+2,offset,offset+2,offset+3))
+
+def capsule(origin, width, height, depth, mat, segments=16):
+    """Solid extruded oval-ended plaque with continuous, rounded edges.
+    The ring is CCW as viewed from +Z; side normals face outward.
+    """
+    assert width>height>0 and depth>0 and segments>=8
+    ox,oy,oz=origin
+    r=height/2
+    straight=(width-height)/2
+    ring=[]
+    for cx,start in [(straight,-math.pi/2),(-straight,math.pi/2)]:
+        for k in range(segments+1):
+            a=start+math.pi*k/segments
+            ring.append((ox+cx+r*math.cos(a),oy+r*math.sin(a)))
+    p,n,i=groups[mat]
+    count=len(ring)
+    # Front/back triangle fans (no overlapping coplanar faces).
+    for sign in (1,-1):
+        off=len(p)//3
+        z=oz+sign*depth/2
+        p.extend((ox,oy,z));n.extend((0,0,sign))
+        for x,y in ring:
+            p.extend((x,y,z));n.extend((0,0,sign))
+        for k in range(count):
+            a=off+1+k;b=off+1+(k+1)%count
+            i.extend((off,a,b) if sign>0 else (off,b,a))
+    # Side strips; normals follow each short arc segment.
+    za,zb=oz-depth/2,oz+depth/2
+    for k,(x1,y1) in enumerate(ring):
+        x2,y2=ring[(k+1)%count]
+        dx,dy=x2-x1,y2-y1
+        length=math.hypot(dx,dy)
+        assert length>1e-6
+        normal=(dy/length,-dx/length,0)
+        off=len(p)//3
+        for point in [(x1,y1,za),(x2,y2,za),(x2,y2,zb),(x1,y1,zb)]:
+            p.extend(point);n.extend(normal)
+        i.extend((off,off+1,off+2,off,off+2,off+3))
+
 # Safe-area composition. The first physical test confirmed the HOME camera,
 # but the original floating pair was oversized and lacked a label.
 # Build legible raised lettering using original 5x7 glyph geometry: no
@@ -72,13 +111,25 @@ def lettering(text,cy,cell,z,mat):
                 flat_quad(x+first*cell,y-cell,x+col*cell,y,z,mat)
         x+=(len(g[0])+1)*cell
 
-# The contrast panel stays readable even over bright custom HOME themes.
-# Physical camera safe area: keep all geometry inside +/-14 x +/-8.5.
-box((0,5.05,.25),(0,0,0),(26.8,5.9,.65),0)
-box((0,5.05,.60),(0,0,0),(26.1,5.30,.13),1)
-box((0,5.05,.72),(0,0,0),(25.55,4.82,.12),0)
-lettering("3SWITCHDS",6.05,.38,.86,4)
-lettering("REMOTE PLAY",3.62,.24,.86,2)
+# A smaller pill-shaped oval instead of the previous square-cornered panel.
+# The extra HOME camera margin is intentional; keep every glyph within the
+# inner plaque even at its rounded ends. Use raised, non-coplanar layers.
+PLATE_Y=4.85
+capsule((0,PLATE_Y,.25),23.8,5.4,.60,0)
+capsule((0,PLATE_Y,.60),23.35,5.0,.12,1)
+capsule((0,PLATE_Y,.72),22.85,4.55,.12,0)
+glyph_start=[len(group[0]) for group in groups]
+lettering("3SWITCHDS",5.79,.34,.86,4)
+lettering("REMOTE PLAY",3.59,.21,.86,2)
+assert (5.79-3.5*.34)-(3.59+3.5*.21)>.2
+# Test the rounded inner shape, with 0.12 world units of safe inset.
+inner_r=4.55/2-.12
+inner_straight=(22.85-4.55)/2
+for mat,(p,_,_) in enumerate(groups):
+    for k in range(glyph_start[mat],len(p),3):
+        x,y=p[k:k+2]
+        dx=max(0,abs(x)-inner_straight)
+        assert dx*dx+(y-PLATE_Y)**2 <= inner_r*inner_r+1e-6, (mat,x,y)
 # Scale the previously hardware-tested geometry to 57%; keep recognizable
 # silhouettes and center them horizontally underneath the title.
 def mini(origin,center,size,mat,angle):
@@ -110,7 +161,7 @@ for index in range(3):
 points=[(p[k],p[k+1],p[k+2]) for p,_,_ in groups for k in range(0,len(p),3)]
 lo=[min(q[k] for q in points) for k in range(3)]
 hi=[max(q[k] for q in points) for k in range(3)]
-assert -14.0<=lo[0] and hi[0]<=14.0 and -8.5<=lo[1] and hi[1]<=8.5, (lo,hi)
+assert -12.0<=lo[0] and hi[0]<=12.0 and -7.5<=lo[1] and hi[1]<=7.6, (lo,hi)
 print("Safe-area bounds:",lo,hi)
 data=bytearray(); views=[]; access=[]; primitives=[]
 def accessor(values, fmt, typ, component, target, bounds=False):
