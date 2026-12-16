@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include "pad.h"
 #include "audio_pcm.h"
+#include "host_settings.h"
 #include "panel.h"
 #include "link.h"
 #include "h264.h"
@@ -20,7 +21,7 @@
 bool dl_update(bool manual);
 #define DL_APP_VERSION DL_CIA_VERSION_TEXT
 #else
-#define DL_APP_VERSION "0.5.0"
+#define DL_APP_VERSION "0.5.1"
 #endif
 
 #define NET_MEM 0x100000
@@ -429,12 +430,20 @@ static SourceFrame *pipeline_latest(Pipeline *p,bool *fresh){
 static DecodeStats pipeline_stats(Pipeline *p){
     LightLock_Lock(&p->lock);DecodeStats s=p->stats;LightLock_Unlock(&p->lock);return s;
 }
+static char notice[49]="";
+static bool ip_saved=false;
 static bool keyboard(void){
     SwkbdState kb;swkbdInit(&kb,SWKBD_TYPE_WESTERN,2,15);
     swkbdSetHintText(&kb,"Switch host IPv4");swkbdSetInitialText(&kb,ip);
     swkbdSetButton(&kb,SWKBD_BUTTON_LEFT,"Cancel",false);
     swkbdSetButton(&kb,SWKBD_BUTTON_RIGHT,"Connect",true);
-    return swkbdInputText(&kb,ip,sizeof ip)==SWKBD_BUTTON_RIGHT;
+    char candidate[16]={0};
+    if(swkbdInputText(&kb,candidate,sizeof candidate)!=SWKBD_BUTTON_RIGHT)return false;
+    if(!host_valid(candidate)){snprintf(notice,sizeof notice,"INVALID IPV4 ADDRESS");return false;}
+    memcpy(ip,candidate,strlen(candidate)+1);
+    ip_saved=host_write(ip);
+    snprintf(notice,sizeof notice,"%s",ip_saved?"ADDRESS SAVED":"SD SAVE FAILED / USING SESSION IP");
+    return true;
 }
 typedef struct {int32_t lx,ly,rx,ry;uint64_t buttons;} Pad;
 static Pad read_pad(u32 held,uint64_t extra){
@@ -459,7 +468,7 @@ typedef struct {
     int fd;
     Pipeline *pipeline;
     atomic_bool stop,failed,takes_pad,muted,audio_ready;
-    atomic_uint video,audio,audio_drops,packets;
+    atomic_uint video,audio,audio_drops,audio_underruns,packets;
     Thread thread;
 } Receiver;
 static void receive_worker(void *arg){
@@ -484,6 +493,7 @@ static void receive_worker(void *arg){
             audio_mute(&audio,atomic_load(&r->muted));
             audio_push(&audio,packet,h.length);
             atomic_store(&r->audio_drops,audio.dropped);
+            atomic_store(&r->audio_underruns,audio.underruns);
         }else if(h.flags&DL_SFT_VIDEO){
             atomic_fetch_add(&r->video,1);
             if(r->pipeline)pipeline_push(r->pipeline,&h,packet,osGetTime());
@@ -496,9 +506,10 @@ static bool receiver_start(Receiver *r,int fd,Pipeline *p){
     memset(r,0,sizeof(*r));r->fd=fd;r->pipeline=p;
     atomic_init(&r->stop,false);atomic_init(&r->failed,false);atomic_init(&r->takes_pad,false);
     atomic_init(&r->muted,false);atomic_init(&r->audio_ready,false);
-    atomic_init(&r->video,0);atomic_init(&r->audio,0);atomic_init(&r->packets,0);atomic_init(&r->audio_drops,0);
+    atomic_init(&r->video,0);atomic_init(&r->audio,0);atomic_init(&r->packets,0);atomic_init(&r->audio_drops,0);atomic_init(&r->audio_underruns,0);
     s32 priority=0x30;svcGetThreadPriority(&priority,CUR_THREAD_HANDLE);
-    r->thread=threadCreate(receive_worker,r,96u*1024u,priority,2,false);
+    if(priority>0x18)r->thread=threadCreate(receive_worker,r,96u*1024u,priority-1,2,false);
+    if(!r->thread)r->thread=threadCreate(receive_worker,r,96u*1024u,priority,2,false);
     if(!r->thread)r->thread=threadCreate(receive_worker,r,96u*1024u,priority,0,false);
     return r->thread!=NULL;
 }
@@ -507,19 +518,11 @@ static void receiver_stop(Receiver *r){
     shutdown(r->fd,SHUT_RDWR); /* wake a blocked read before joining */
     threadJoin(r->thread,UINT64_MAX);threadFree(r->thread);
 }
-static char notice[49]="";
-static void save_ip(void){
-    mkdir("sdmc:/3ds",0777);mkdir("sdmc:/3ds/DualLink",0777);
-    FILE *f=fopen("sdmc:/3ds/DualLink/host.txt","w");if(f){fprintf(f,"%s\n",ip);fclose(f);}
-}
-static void load_ip(void){
-    FILE *f=fopen("sdmc:/3ds/DualLink/host.txt","r");
-    if(f){if(fgets(ip,sizeof ip,f))ip[strcspn(ip,"\r\n")]=0;fclose(f);}
-}
 static void run(bool decode,bool control){
     menu_bottom(DL_APP_VERSION,ip,"CONNECTING...");
     int fd=dl_connect_port(ip,DL_SFT_PORT);
     if(fd<0){snprintf(notice,sizeof notice,"CONNECT FAILED %d",errno);return;}
+    if(!ip_saved)ip_saved=host_write(ip);
     Pipeline *p=decode?pipeline_start():NULL;
     if(decode&&!p){snprintf(notice,sizeof notice,"DECODER UNAVAILABLE");close(fd);return;}
     Receiver r;
@@ -528,7 +531,7 @@ static void run(bool decode,bool control){
     clear_top();
     unsigned presented=0,prev_shown=0,fps=0,render_ms=0,client_ms=0,host_ms=0;
     bool pad_active=false,redraw=false,muted=false,details=false;
-    Pad previous={0};
+    Pad previous={0};uint64_t previous_extra=0;
     u64 start=osGetTime(),last_ui=0,last_fps=start,last_input=0,last_key=start;
     bool disconnected=false;
     while(aptMainLoop()){
@@ -588,12 +591,13 @@ static void run(bool decode,bool control){
             fps=(unsigned)((presented-prev_shown)*1000ull/(now-last_fps));
             prev_shown=presented;last_fps=now;
         }
-        if(!last_ui||now-last_ui>=125){
+        if(!last_ui||now-last_ui>=250||extra!=previous_extra){
             unsigned depth=p?atomic_load(&p->head)-atomic_load(&p->tail):0;
             unsigned drops=p?atomic_load(&p->dropped):0;
             stream_panel(ip,fps,host_ms,client_ms,render_ms,depth,drops,pad_active,
                 atomic_load(&r.audio_ready)&&atomic_load(&r.audio)>0,muted,!smooth,zoom,details,extra,
-                pad.lx/1024,pad.ly/1024,pad.rx/1024,pad.ry/1024,false);
+                pad.lx/1024,pad.ly/1024,pad.rx/1024,pad.ry/1024,atomic_load(&r.audio_underruns),atomic_load(&r.audio_drops),false);
+            previous_extra=extra;
             last_ui=now;
         }
         if(!decode&&now-start>30000)break;
@@ -603,7 +607,7 @@ static void run(bool decode,bool control){
     receiver_stop(&r);close(fd);pipeline_stop(p);
     if(disconnected)snprintf(notice,sizeof notice,"STREAM LOST / RECONNECT");
     else if(!decode)snprintf(notice,sizeof notice,"PROBE: V %u / A %u",atomic_load(&r.video),atomic_load(&r.audio));
-    else snprintf(notice,sizeof notice,"SESSION ENDED");
+    else snprintf(notice,sizeof notice,"%s",ip_saved?"READY / SAVED HOST":"SD SAVE FAILED / SESSION ONLY");
 }
 int main(void){
     gfxInit(GSP_RGB565_OES,GSP_RGB565_OES,false);
@@ -621,7 +625,8 @@ int main(void){
     if(dl_update(false)){socExit();free(mem);gfxExit();return 0;}
     consoleClear();
 #endif
-    load_ip();
+    ip_saved=host_read(ip);
+    if(ip_saved)snprintf(notice,sizeof notice,"SAVED HOST / PRESS A");
     menu_top();menu_bottom(DL_APP_VERSION,ip,notice);
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
@@ -643,8 +648,7 @@ int main(void){
             bool edit=(down&KEY_Y)||!ip[0];
             if(edit){
                 if(!keyboard()){menu_bottom(DL_APP_VERSION,ip,notice);continue;}
-                save_ip();
-                if(down&KEY_Y){menu_bottom(DL_APP_VERSION,ip,"ADDRESS SAVED");continue;}
+                if(down&KEY_Y){menu_bottom(DL_APP_VERSION,ip,notice);continue;}
             }
             run(!(down&KEY_X),!(down&KEY_X));
             menu_top();menu_bottom(DL_APP_VERSION,ip,notice);

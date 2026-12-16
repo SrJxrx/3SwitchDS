@@ -48,8 +48,14 @@ def run(*args):
 
 bannertool=os.environ.get("BANNERTOOL","bannertool")
 makerom=os.environ.get("MAKEROM","makerom")
-run(bannertool,"makesmdh","-s","3SwitchDS","-l","Switch remote play for New Nintendo 3DS","-p","3SwitchDS","-i",out/"icon.png","-r","regionfree","-f","visible,new3ds","-o",out/"icon.icn")
-run(bannertool,"makebanner","-i",out/"banner.png","-a",out/"silence.wav","-o",out/"banner.bnr")
+use_3d=os.environ.get("DL_BANNER_3D")=="1"
+if use_3d:
+    cgfx=out/"banner.cgfx"
+    assert cgfx.is_file() and cgfx.read_bytes()[:4]==b"CGFX" and cgfx.stat().st_size<=0x80000
+run(bannertool,"makesmdh","-s","3SwitchDS","-l","Switch remote play for New Nintendo 3DS","-p","3SwitchDS","-i",out/"icon.png","-r","regionfree","-f","visible,new3ds,allow3d,extendedbanner" if use_3d else "visible,new3ds","-o",out/"icon.icn")
+run(bannertool,"makebanner","-ci" if use_3d else "-i",out/("banner.cgfx" if use_3d else "banner.png"),"-a",out/"silence.wav","-o",out/"banner.bnr")
+if use_3d:
+    assert (out/"banner.bnr").stat().st_size < 350000, "Preview banner exceeds conservative size budget"
 cia=app/"DualLink.cia"
 version=int(re.search(r"^#define DL_CIA_VERSION (\d+)$",(app/"version.h").read_text(),re.M)[1])
 run(makerom,"-f","cia","-o",cia,"-target","t","-exefslogo","-elf",elf,"-rsf",app/"cia.rsf","-ver",str(version),"-icon",out/"icon.icn","-banner",out/"banner.bnr")

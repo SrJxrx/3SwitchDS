@@ -1,4 +1,4 @@
-name: Build DualLink native CIA
+name: Build 3SwitchDS native CIA
 on:
   push:
     paths:
@@ -74,12 +74,37 @@ jobs:
             3ds/CIA-INSTALL.md
             3ds/latest.txt
           if-no-files-found: error
+      - name: Build separate experimental 3D banner CIA
+        id: preview
+        continue-on-error: true
+        run: |
+          set -euxo pipefail
+          git clone --recursive https://github.com/skyfloogle/pycgfx.git /tmp/pycgfx
+          git -C /tmp/pycgfx checkout 6c2e0cd53a5f4c3265b9aa9a1f30806f8291116e
+          python3 -m venv /tmp/3d-venv
+          /tmp/3d-venv/bin/pip install gltflib==1.0.13 pillow==11.3.0
+          python3 3ds/banner3d.py 3ds/cia-build/banner.gltf
+          /tmp/3d-venv/bin/python /tmp/pycgfx/main.py 3ds/cia-build/banner.gltf 3ds/cia-build/banner.cgfx
+          DL_BANNER_3D=1 /usr/bin/python3 3ds/package_cia.py
+          cp 3ds/DualLink.cia 3ds/3SwitchDS-3D.cia
+          (cd 3ds; sha256sum 3SwitchDS-3D.cia > 3SwitchDS-3D.cia.sha256)
+      - uses: actions/upload-artifact@v4
+        if: steps.preview.outcome == 'success'
+        with:
+          name: 3SwitchDS-3D-preview
+          path: |
+            3ds/3SwitchDS-3D.cia
+            3ds/3SwitchDS-3D.cia.sha256
+            3ds/cia-build/banner.cgfx
+            3ds/cia-build/banner.gltf
+          if-no-files-found: error
   publish:
     needs: cia
     if: github.ref == 'refs/heads/main' && !github.event.repository.private
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -88,6 +113,18 @@ jobs:
         with:
           name: DualLink-CIA
           path: dist
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: 3SwitchDS-3D-preview
+          path: preview
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: 3SwitchDS-Host-Experimental
+          run-id: 49718768639
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: hostdist
       - name: Install QR generator
         run: sudo apt-get update -qq && sudo apt-get install -y qrencode
       - name: Publish immutable versioned CIA and update manifest
@@ -114,6 +151,19 @@ jobs:
           cp dist/latest.txt updates/latest.txt
           cp dist/DualLink.cia updates/DualLink.cia
           qrencode -l M -s 9 -m 4 -o updates/install-qr.png "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/DualLink.cia"
+          if [ -f preview/3ds/3SwitchDS-3D.cia ]; then
+            preview_dir=preview/3ds
+          else
+            preview_dir=preview
+          fi
+          if [ -f "$preview_dir/3SwitchDS-3D.cia" ]; then
+            (cd "$preview_dir"; sha256sum -c 3SwitchDS-3D.cia.sha256)
+            cp "$preview_dir/3SwitchDS-3D.cia" updates/3SwitchDS-3D.cia
+            qrencode -l M -s 9 -m 4 -o updates/install-3d-qr.png "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/3SwitchDS-3D.cia"
+          fi
+          if [ -s hostdist/atmosphere/contents/0100000000000C20/exefs.nsp ]; then
+            (cd hostdist; zip -qr "$GITHUB_WORKSPACE/updates/3SwitchDS-host.zip" .)
+          fi
           git add updates
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

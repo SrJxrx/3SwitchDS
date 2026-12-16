@@ -71,7 +71,7 @@ static void menu_top(void){
 static void menu_bottom(const char *version,const char *address,const char *notice){
     Canvas c=canvas(GFX_BOTTOM);rect(c,0,0,320,240,BG);
     label(c,12,9,"3SwitchDS",2,WHITE);label(c,244,13,version,1,DIM);
-    label(c,12,37,"HOST / LAN",1,TEAL);label(c,12,50,address[0]?address:"ENTER SWITCH IP",2,WHITE);
+    label(c,12,37,address[0]?"LAST HOST / LAN":"HOST / LAN",1,TEAL);label(c,12,50,address[0]?address:"ENTER SWITCH IP",2,WHITE);
     button_panel(c,12,76,296,44,"A / CONNECT",TEAL,false);
     button_panel(c,12,128,144,33,"Y / EDIT IP",BLUE,false);
     button_panel(c,164,128,144,33,"X / PROBE",BLUE,false);
@@ -81,7 +81,7 @@ static void menu_bottom(const char *version,const char *address,const char *noti
 }
 static void stream_panel(const char *ip,unsigned fps,unsigned host,unsigned client,unsigned drawms,unsigned q,unsigned drops,
                          bool pad,bool audio,bool muted,bool nearest,bool zoom,bool details,uint64_t extra,
-                         int lx,int ly,int rx,int ry,bool fault){
+                         int lx,int ly,int rx,int ry,unsigned cuts,unsigned audio_drops,bool fault){
     Canvas c=canvas(GFX_BOTTOM);char s[48];rect(c,0,0,320,240,BG);
     label(c,10,8,"3SwitchDS",2,WHITE);
     rect(c,224,6,86,22,PANEL);center(c,224,13,86,fault?"STOPPED":"LIVE",1,fault?RED:TEAL);
@@ -92,8 +92,9 @@ static void stream_panel(const char *ip,unsigned fps,unsigned host,unsigned clie
     label(c,10,98,pad?"PAD ON":"PAD OFF",1,pad?TEAL:WARN);label(c,112,98,muted?"MUTED":audio?"AUDIO ON":"NO AUDIO",1,audio&&!muted?TEAL:WARN);
     label(c,226,98,zoom?"ZOOM":"FIT",1,DIM);
     if(details){
-        snprintf(s,sizeof s,"Q %u  DROP %u  DRAW %u MS",q,drops,drawms);label(c,10,112,s,1,DIM);
-        snprintf(s,sizeof s,"L %d %d R %d %d",lx,ly,rx,ry);label(c,10,126,s,1,DIM);
+        snprintf(s,sizeof s,"H %u C %u DRAW %u Q %u VDROP %u",host,client,drawms,q,drops);label(c,10,109,s,1,DIM);
+        snprintf(s,sizeof s,"AUDIO CUT %u DROP %u",cuts,audio_drops);label(c,10,121,s,1,DIM);
+        snprintf(s,sizeof s,"L %d %d R %d %d",lx,ly,rx,ry);label(c,10,133,s,1,DIM);
     }else{label(c,10,116,"TAP STATUS FOR DIAGNOSTICS",1,DIM);}
     static const char *names[]={"L3","R3","HOME","SHOT"};
     static const unsigned bits[]={4,5,18,19};

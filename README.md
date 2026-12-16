@@ -4,14 +4,15 @@ Proyecto impulsado y probado en hardware por **[SrJxrx](https://github.com/SrJxr
 
 ## Compatibilidad y estado
 - Perfil de servidor anterior confirmado en Switch **22.5.0 / Atmosphère 1.12.2** con EmuMMC y New 3DS XL: HOME, juegos, vídeo 512×288 Main L3.0 y controles. El CIA 0.4.3 inicia desde HOME.
-- 0.5.0: nueva identidad, interfaz original, dirección IP persistente, controles táctiles, receptor de red separado, zonas muertas reajustadas, escalado por filas y audio PCM estéreo a 48 kHz mediante NDSP. Son cambios experimentales sujetos a pruebas físicas. No se garantiza una mejora concreta de FPS/latencia.
+- 0.5.1: IP guardada y verificada con API de SD directa, conexión A sin teclado si existe IP guardada, audio con precarga adaptativa de 40–60 ms y diagnóstico de cortes; requiere pruebas físicas.
+- 0.5.0: nueva identidad, interfaz original, dirección IP persistente, controles táctiles, receptor de red separado, zonas muertas reajustadas, escalado por filas y audio PCM estéreo a 48 kHz mediante NDSP. La captura, UI y audio de 0.5.0 fueron confirmados en una New 3DS XL, con 29 FPS en una medición. Las mejoras de 0.5.1 necesitan nuevas pruebas. No se garantiza una mejora concreta de FPS/latencia.
 - Solo New 3DS; no se admite Old 3DS. El perfil de resolución y bitrate del host no cambian para esta prueba.
 - El repositorio conserva su nombre y el Title ID del CIA para que el QR y las actualizaciones antiguas sigan funcionando.
 
 ## Instalación en Switch
 3SwitchDS Host deriva de Switch Frame Tap v0.7.22 (GPL-2.0-only). No es NX Remote Play ni SysDVR.
 1. Instala [Frame Tap v0.7.22 original](https://github.com/TomasUribe/switch-frame-tap/releases/tag/v0.7.22): manager, memory helper y overlay.
-2. Descarga el [módulo de captura adaptado, versión anterior comprobada](https://github.com/SrJxrx/DualLink/actions/runs/49698743524/artifacts/16953929577) (requiere sesión de GitHub). El [workflow del host](https://github.com/SrJxrx/DualLink/actions/workflows/frametap.yml) compila la nueva revisión con watchdog. Si esta aún no se ha probado, conserva el host anterior.
+2. Descarga el [módulo de captura adaptado, versión anterior comprobada](https://github.com/SrJxrx/DualLink/actions/runs/49698743524/artifacts/16953929577) (requiere sesión de GitHub). La [revisión de host con watchdog](https://github.com/SrJxrx/DualLink/actions/runs/49718768639/artifacts/16963322617) compiló correctamente; también se ofrece el [ZIP público](updates/3SwitchDS-host.zip) cuando está disponible. Conserva el host anterior como respaldo: la nueva revisión todavía no se ha probado físicamente.
 3. Sigue [las instrucciones detalladas de instalación y recuperación](frametap/INSTALL.md). Respalda el exefs.nsp original; no actualices firmware ni borres contents.
 4. Deja memoria de sysmodules libre, habilita LAN, audio del juego, HOME y controles del visor. Ambas consolas deben estar en la misma LAN privada. No expongas el puerto a Internet.
 
@@ -19,9 +20,10 @@ Proyecto impulsado y probado en hardware por **[SrJxrx](https://github.com/SrJxr
 ![QR permanente para FBI](updates/install-qr.png)
 
 Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA](updates/DualLink.cia). El QR apunta a la última compilación publicada correctamente. En clientes antiguos pulsa SELECT para buscarla; el mismo Title ID conserva la instalación.
-- A: conectar con vídeo, audio y controles; Y: configurar IP; X: prueba de paquetes sin MVD. START: salir. SELECT: buscar actualizaciones.
+- A: conectar con el último host sin teclado; Y: cambiar la IP guardada; X: prueba de paquetes sin MVD. START: salir. SELECT: buscar actualizaciones.
 - Durante la transmisión: L3, R3, HOME y captura en la pantalla táctil; mute, filtro, zoom y stop. Mantén START+SELECT para desconectar.
 - Toca el estado para ver estadísticas y el valor de los sticks. El audio requiere DSP funcional (si NDSP no inicia, verifica que la consola tiene el firmware DSP extraído/configurado mediante las herramientas habituales de Luma).
+- Banner 3D experimental: [QR aparte](updates/install-3d-qr.png) o [CIA](updates/3SwitchDS-3D.cia). Modelo original convertido con [pycgfx](https://github.com/skyfloogle/pycgfx) (MIT). El actualizador normal conserva el banner plano hasta que la vista 3D sea validada en hardware. Si HOME falla al seleccionar el título experimental, reinicia y reinstala el CIA normal en FBI sin seleccionar 3SwitchDS.
 - El actualizador comprueba HTTPS, tamaño, SHA-256 y título antes de instalar y pide confirmación; si falla la instalación directa guarda un CIA verificado para FBI.
 
 ## Créditos
