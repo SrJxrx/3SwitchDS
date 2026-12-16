@@ -13,6 +13,17 @@
 #define NET_MEM 0x100000
 #define NAL_CAP DL_SFT_CAP
 #define MAX_WORK (32u*1024u*1024u)
+/* libctru owns this handle. Poll the same documented MVD command 9 without
+ * resending output config on every BUSY response. Never open another session. */
+extern Handle mvdstdHandle;
+static Result poll_mvd(void){
+    if(!mvdstdHandle)return -1;
+    u32 *cmd=getThreadCommandBuffer();
+    cmd[0]=IPC_MakeHeader(0x9,1,2);cmd[1]=0;
+    cmd[2]=IPC_Desc_SharedHandles(1);cmd[3]=CUR_PROCESS_HANDLE;
+    Result rc=svcSendSyncRequest(mvdstdHandle);
+    return R_FAILED(rc)?rc:(Result)cmd[1];
+}
 typedef struct {
     bool active, have_sps, have_pps, have_idr, fatal;
     uint8_t sps_cache[256],pps_cache[256];
@@ -71,7 +82,8 @@ static bool open_decoder(Decoder *d,const dl_sps *s){
     d->in_raw=linearMemAlign(NAL_CAP+64,128);
     d->out_raw=linearMemAlign(d->bytes,128);
     d->in=mvd_ptr(d->in_raw);d->out=mvd_ptr(d->out_raw);
-    if(!d->in||!d->out||!osConvertVirtToPhys(d->in)||!osConvertVirtToPhys(d->out)){
+    if(!d->in||!d->out||((uintptr_t)d->in&0xf0000000u)!=0x30000000u||
+       ((uintptr_t)d->out&0xf0000000u)!=0x30000000u||!osConvertVirtToPhys(d->in)||!osConvertVirtToPhys(d->out)){
         printf("MVD linear memory unavailable\n");goto fail;
     }
     MVDSTD_CalculateWorkBufSizeConfig size_cfg={0};
@@ -95,22 +107,19 @@ fail:
     close_decoder(d);d->fatal=true;d->errors++;return false;
 }
 static void draw(const Decoder *d){
-    u16 h,w;u8 *fb=gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&h,&w);
+    u16 h,w;u16 *fb=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&h,&w);
     if(!fb||w!=400||h!=240)return;
-    unsigned dw=400,dh=(unsigned)((uint64_t)d->sps.height*400/d->sps.width);
-    if(dh>240){dh=240;dw=(unsigned)((uint64_t)d->sps.width*240/d->sps.height);}
+    unsigned dw=400,dh=d->sps.height*400/d->sps.width;
+    if(dh>240){dh=240;dw=d->sps.width*240/d->sps.height;}
     if(!dw||!dh)return;
     unsigned left=(400-dw)/2,top=(240-dh)/2;
-    memset(fb,0,400u*240u*3u);
-    for(unsigned y=0;y<dh;y++){
-        unsigned sy=y*d->sps.height/dh;
-        for(unsigned x=0;x<dw;x++){
-            unsigned sx=x*d->sps.width/dw;
-            unsigned c=d->out[(size_t)sy*d->sps.coded_width+sx];
-            unsigned r=(c>>11)&31,g=(c>>5)&63,b=c&31;
-            size_t p=3u*((x+left)*240u+239u-y-top);
-            fb[p]=(u8)((b<<3)|(b>>2));fb[p+1]=(u8)((g<<2)|(g>>4));fb[p+2]=(u8)((r<<3)|(r>>2));
-        }
+    unsigned xmap[400],ymap[240];
+    for(unsigned x=0;x<dw;x++)xmap[x]=x*d->sps.width/dw;
+    for(unsigned y=0;y<dh;y++)ymap[y]=(y*d->sps.height/dh)*d->sps.coded_width;
+    memset(fb,0,400u*240u*sizeof(*fb));
+    for(unsigned x=0;x<dw;x++){
+        u16 *column=fb+(x+left)*240;
+        for(unsigned y=0;y<dh;y++)column[239u-y-top]=d->out[ymap[y]+xmap[x]];
     }
     gfxFlushBuffers();
 }
@@ -134,10 +143,10 @@ static bool render_picture(Decoder *d){
     if(R_FAILED(GSPGPU_InvalidateDataCache(d->out,d->bytes)))return false;
     if(pixels_written(d)){draw(d);d->shown++;return true;}
     for(unsigned i=0;i<65;i++){
-        d->last=mvdstdRenderVideoFrame(&d->config,false);
+        d->last=poll_mvd();
         if(R_FAILED(GSPGPU_InvalidateDataCache(d->out,d->bytes)))return false;
         if(pixels_written(d)){draw(d);d->shown++;return true;}
-        if(d->last!=MVD_STATUS_BUSY)return true; /* Decoder can delay the first picture. */
+        if(d->last!=MVD_STATUS_BUSY)return d->last==MVD_STATUS_OK; /* Empty output may be delayed. */
         svcSleepThread(1000000);
     }
     return false;
@@ -193,6 +202,9 @@ static void decode_packet(Decoder *d,const uint8_t *data,size_t n,bool decode,dl
     d->last=MVDSTD_SetConfig(&d->config);
     if(d->last!=MVD_STATUS_OK&&d->last!=0)goto failed;
     d->last=mvdstdProcessVideoFrame(d->in,total,0,NULL);
+    /* The initial IDR may be reported incomplete; retry once only. */
+    if(!d->have_idr&&d->last==MVD_STATUS_INCOMPLETEPROCESSING)
+        d->last=mvdstdProcessVideoFrame(d->in,total,0,NULL);
     if(!MVD_CHECKNALUPROC_SUCCESS(d->last))goto failed;
     d->have_idr=true;
     if(!render_picture(d))goto failed;
@@ -274,7 +286,7 @@ static void run(bool decode,bool control){
         if(now-last_ui>=1000){
             unsigned fps=d.shown-prev_shown;prev_shown=d.shown;last_ui=now;
             consoleClear();
-            printf("DualLink Frame Tap v0.3.1\n");
+            printf("DualLink Frame Tap v0.4.0\n");
             printf("Mode %s | input %s\n",decode?"MVD":"Probe",pad_active?"ON":takes_pad?"available":"off");
             printf("TCP %s:%d\n",ip,DL_SFT_PORT);
             if(sps_count)printf("%ux%u p%u L%u refs%u\n",last.width,last.height,last.profile,last.level,last.refs);
@@ -295,16 +307,17 @@ static void run(bool decode,bool control){
     printf("\nEnded: %u video, %u shown\n",video,d.shown);
 }
 int main(void){
-    gfxInitDefault();gfxSetScreenFormat(GFX_TOP,GSP_BGR8_OES);
+    gfxInit(GSP_RGB565_OES,GSP_BGR8_OES,false);
     gfxSetDoubleBuffering(GFX_TOP,false);consoleInit(GFX_BOTTOM,NULL);
     bool is_new=false;
     if(R_FAILED(APT_CheckNew3DS(&is_new))||!is_new){
         printf("New Nintendo 3DS required.\n");
         while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;ui();}gfxExit();return 1;
     }
+    osSetSpeedupEnable(true);
     u32 *mem=memalign(0x1000,NET_MEM);Result rc=mem?socInit(mem,NET_MEM):-1;
     if(R_FAILED(rc)){printf("SOC init error %08lx\n",(unsigned long)rc);while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;ui();}free(mem);gfxExit();return 1;}
-    printf("DualLink Frame Tap v0.3.1\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
+    printf("DualLink Frame Tap v0.4.0\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
         if(down&KEY_START)break;
