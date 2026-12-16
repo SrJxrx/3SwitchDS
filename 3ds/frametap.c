@@ -38,7 +38,14 @@ typedef struct {
     unsigned shown,errors;
 } Decoder;
 static char ip[16]="";
-static void ui(void){gfxFlushBuffers();gfxSwapBuffers();gspWaitForVBlank();}
+/* Never swap the video surface when only the diagnostic console changes. */
+static void ui(void){
+    u8 *fb=gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
+    if(fb)GSPGPU_FlushDataCache(fb,320u*240u*3u);
+    gfxScreenSwapBuffers(GFX_BOTTOM,false);
+    gspWaitForVBlank();
+}
+static bool smooth=true;
 static void *mvd_ptr(void *p){
     if(!p||((uintptr_t)p&0xf0000000u)==0x30000000u)return p;
     return osConvertOldLINEARMemToNew(p);
@@ -106,22 +113,69 @@ fail:
     printf("MVD setup stopped: %08lx\n",(unsigned long)d->last);
     close_decoder(d);d->fatal=true;d->errors++;return false;
 }
-static void draw(const Decoder *d){
+/* Center-aligned fixed-point sample coordinates. No division inside the
+ * pixel loop. Each RGB565 channel is interpolated without cross-channel carry. */
+typedef struct { unsigned lo,hi,weight; } Sample;
+static Sample sample(unsigned at,unsigned src,unsigned dst){
+    int32_t q=(int32_t)(((2u*at+1u)*src*16u)/dst)-16;
+    if(q<=0)return (Sample){0,0,0};
+    if((uint32_t)q>=((src-1u)<<5))return (Sample){src-1u,src-1u,0};
+    unsigned lo=(uint32_t)q>>5;
+    return (Sample){lo,lo+1u,(uint32_t)q&31u};
+}
+static inline u16 mix565(u16 a,u16 b,unsigned w){
+    unsigned v=32u-w;
+    unsigned rb=((a&0xf81fu)*v+(b&0xf81fu)*w)>>5;
+    unsigned g=((a&0x07e0u)*v+(b&0x07e0u)*w)>>5;
+    return (u16)((rb&0xf81fu)|(g&0x07e0u));
+}
+static bool draw(const Decoder *d){
     u16 h,w;u16 *fb=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,&h,&w);
-    if(!fb||w!=400||h!=240)return;
-    unsigned dw=400,dh=d->sps.height*400/d->sps.width;
-    if(dh>240){dh=240;dw=d->sps.width*240/d->sps.height;}
-    if(!dw||!dh)return;
+    if(!fb||w!=400||h!=240)return false;
+    const unsigned sw=d->sps.width,sh=d->sps.height,stride=d->sps.coded_width;
+    unsigned dw=400,dh=sh*400/sw;
+    if(dh>240){dh=240;dw=sw*240/sh;}
+    if(!dw||!dh)return false;
     unsigned left=(400-dw)/2,top=(240-dh)/2;
-    unsigned xmap[400],ymap[240];
-    for(unsigned x=0;x<dw;x++)xmap[x]=x*d->sps.width/dw;
-    for(unsigned y=0;y<dh;y++)ymap[y]=(y*d->sps.height/dh)*d->sps.coded_width;
+    Sample xs[400],ys[240];
+    for(unsigned x=0;x<dw;x++)xs[x]=sample(x,sw,dw);
+    for(unsigned y=0;y<dh;y++){
+        ys[y]=sample(y,sh,dh);
+        ys[y].lo*=stride;ys[y].hi*=stride;
+    }
+    /* gfxGetFramebuffer returns the back buffer when double buffering is on.
+     * Finish every pixel (including letterbox), flush, then present at VBlank. */
     memset(fb,0,400u*240u*sizeof(*fb));
     for(unsigned x=0;x<dw;x++){
         u16 *column=fb+(x+left)*240;
-        for(unsigned y=0;y<dh;y++)column[239u-y-top]=d->out[ymap[y]+xmap[x]];
+        const Sample sx=xs[x];
+        for(unsigned y=0;y<dh;y++){
+            const Sample sy=ys[y];
+            u16 value;
+            if(smooth){
+                u16 a=mix565(d->out[sy.lo+sx.lo],d->out[sy.lo+sx.hi],sx.weight);
+                u16 b=mix565(d->out[sy.hi+sx.lo],d->out[sy.hi+sx.hi],sx.weight);
+                value=mix565(a,b,sy.weight);
+            }else{
+                unsigned row=sy.weight>=16?sy.hi:sy.lo,col=sx.weight>=16?sx.hi:sx.lo;
+                value=d->out[row+col];
+            }
+            column[239u-y-top]=value;
+        }
     }
-    gfxFlushBuffers();
+    if(R_FAILED(GSPGPU_FlushDataCache(fb,400u*240u*sizeof(*fb))))return false;
+    gfxScreenSwapBuffers(GFX_TOP,false);
+    /* Wait for the swap to latch before reusing the preceding scanout buffer. */
+    gspWaitForVBlank();
+    return true;
+}
+static void clear_top(void){
+    for(unsigned i=0;i<2;i++){
+        u8 *fb=gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+        if(fb){memset(fb,0,400u*240u*2u);GSPGPU_FlushDataCache(fb,400u*240u*2u);}
+        gfxScreenSwapBuffers(GFX_TOP,false);
+        gspWaitForVBlank();
+    }
 }
 static bool pixels_written(const Decoder *d){
     for(size_t i=0;i<d->pixels;i+=4093)if(d->out[i]!=0x5aa5)return true;
@@ -141,11 +195,11 @@ static bool prepare_picture(Decoder *d){
 }
 static bool render_picture(Decoder *d){
     if(R_FAILED(GSPGPU_InvalidateDataCache(d->out,d->bytes)))return false;
-    if(pixels_written(d)){draw(d);d->shown++;return true;}
+    if(pixels_written(d)){if(!draw(d))return false;d->shown++;return true;}
     for(unsigned i=0;i<65;i++){
         d->last=poll_mvd();
         if(R_FAILED(GSPGPU_InvalidateDataCache(d->out,d->bytes)))return false;
-        if(pixels_written(d)){draw(d);d->shown++;return true;}
+        if(pixels_written(d)){if(!draw(d))return false;d->shown++;return true;}
         if(d->last!=MVD_STATUS_BUSY)return d->last==MVD_STATUS_OK; /* Empty output may be delayed. */
         svcSleepThread(1000000);
     }
@@ -258,6 +312,7 @@ static void run(bool decode,bool control){
         if((held&(KEY_START|KEY_SELECT))==(KEY_START|KEY_SELECT))break;
         if(held&KEY_TOUCH){
             touchPosition t;hidTouchRead(&t);
+            if(decode&&(down&KEY_TOUCH)&&t.py<180)smooth=!smooth;
             if(t.py>=180&&t.px>=160)break;
             home=t.py>=180&&t.px<160;
         }
@@ -284,9 +339,10 @@ static void run(bool decode,bool control){
         }
         now=osGetTime();
         if(now-last_ui>=1000){
-            unsigned fps=d.shown-prev_shown;prev_shown=d.shown;last_ui=now;
+            unsigned fps=(unsigned)((d.shown-prev_shown)*1000ull/(now-last_ui));
+            prev_shown=d.shown;last_ui=now;
             consoleClear();
-            printf("DualLink Frame Tap v0.4.0\n");
+            printf("DualLink Frame Tap v0.4.1\n");
             printf("Mode %s | input %s\n",decode?"MVD":"Probe",pad_active?"ON":takes_pad?"available":"off");
             printf("TCP %s:%d\n",ip,DL_SFT_PORT);
             if(sps_count)printf("%ux%u p%u L%u refs%u\n",last.width,last.height,last.profile,last.level,last.refs);
@@ -297,6 +353,7 @@ static void run(bool decode,bool control){
             else printf("Probe only: no decoding\n");
             if(sps_count&&!allowed(&last))printf("Stream not 3DS-compatible.\nNeeds <=848x480 Baseline/Main.\n");
             if(reason[0])printf("Status: %.37s\n",reason);
+            printf("Filter: %s (tap above)\n",smooth?"bilinear":"nearest");
             printf("START+SELECT: disconnect\nTouch bottom left: HOME\nTouch bottom right: stop\n");
             ui();
         }
@@ -308,7 +365,8 @@ static void run(bool decode,bool control){
 }
 int main(void){
     gfxInit(GSP_RGB565_OES,GSP_BGR8_OES,false);
-    gfxSetDoubleBuffering(GFX_TOP,false);consoleInit(GFX_BOTTOM,NULL);
+    gfxSetDoubleBuffering(GFX_TOP,true);consoleInit(GFX_BOTTOM,NULL);
+    gfxSetDoubleBuffering(GFX_BOTTOM,false);clear_top();
     bool is_new=false;
     if(R_FAILED(APT_CheckNew3DS(&is_new))||!is_new){
         printf("New Nintendo 3DS required.\n");
@@ -317,7 +375,7 @@ int main(void){
     osSetSpeedupEnable(true);
     u32 *mem=memalign(0x1000,NET_MEM);Result rc=mem?socInit(mem,NET_MEM):-1;
     if(R_FAILED(rc)){printf("SOC init error %08lx\n",(unsigned long)rc);while(aptMainLoop()){hidScanInput();if(hidKeysDown()&KEY_START)break;ui();}free(mem);gfxExit();return 1;}
-    printf("DualLink Frame Tap v0.4.0\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
+    printf("DualLink Frame Tap v0.4.1\nA: guarded video\nY: guarded video + controls\nX: stream probe (30 sec)\nSTART: exit\n");
     while(aptMainLoop()){
         hidScanInput();u32 down=hidKeysDown();
         if(down&KEY_START)break;
