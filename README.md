@@ -1,6 +1,21 @@
-# 3SwitchDS (antes DualLink)
-Remote Play local de Nintendo Switch a **New Nintendo 3DS / New 3DS XL**, sin intermediario PC.
-Proyecto impulsado y probado en hardware por **[SrJxrx](https://github.com/SrJxrx)**.
+# 3SwitchDS
+
+**Remote Play de Nintendo Switch a New Nintendo 3DS / New 3DS XL, sin PC.**
+
+[Descargas y versiones](https://github.com/SrJxrx/DualLink/releases) · [Instalar en Switch](frametap/INSTALL.md) · [Instalar en New 3DS](#instalar-en-new-3ds-mediante-qr)
+
+Proyecto comunitario de **[SrJxrx](https://github.com/SrJxrx)**. Permite jugar y navegar por HOME a través de una LAN privada con vídeo H.264, sonido y mando virtual.
+
+## Descargas
+
+| Plataforma | Archivo |
+|---|---|
+| Nintendo Switch | `3SwitchDS-Switch.zip` (host independiente, beta) |
+| New Nintendo 3DS | `3SwitchDS-New3DS.cia` o `3SwitchDS-FBI.png` |
+| Recuperación | `3SwitchDS-Recovery.cia` |
+| Código fuente del host | `3SwitchDS-Host-source.zip` |
+
+Los archivos se publican en [Releases](https://github.com/SrJxrx/DualLink/releases) tras compilar correctamente. El cliente también se actualiza desde su menú con SELECT.
 
 ## Compatibilidad y estado
 - Perfil de servidor anterior confirmado en Switch **22.5.0 / Atmosphère 1.12.2** con EmuMMC y New 3DS XL: HOME, juegos, vídeo 512×288 Main L3.0 y controles. El CIA 0.4.3 inicia desde HOME.
@@ -12,11 +27,16 @@ Proyecto impulsado y probado en hardware por **[SrJxrx](https://github.com/SrJxr
 - El repositorio conserva su nombre y el Title ID del CIA para que el QR y las actualizaciones antiguas sigan funcionando.
 
 ## Instalación en Switch
-3SwitchDS Host deriva de Switch Frame Tap v0.7.22 (GPL-2.0-only). No es NX Remote Play ni SysDVR.
-1. Instala [Frame Tap v0.7.22 original](https://github.com/TomasUribe/switch-frame-tap/releases/tag/v0.7.22): manager, memory helper y overlay.
-2. Descarga el [módulo de captura adaptado, versión anterior comprobada](https://github.com/SrJxrx/DualLink/actions/runs/49698743524/artifacts/16953929577) (requiere sesión de GitHub). La [revisión de host con watchdog](https://github.com/SrJxrx/DualLink/actions/runs/49718768639/artifacts/16963322617) compiló correctamente; también se ofrece el [ZIP público](updates/3SwitchDS-host.zip) cuando está disponible. Conserva el host anterior como respaldo: la nueva revisión todavía no se ha probado físicamente.
-3. Sigue [las instrucciones detalladas de instalación y recuperación](frametap/INSTALL.md). Respalda el exefs.nsp original; no actualices firmware ni borres contents.
-4. Deja memoria de sysmodules libre, habilita LAN, audio del juego, HOME y controles del visor. Ambas consolas deben estar en la misma LAN privada. No expongas el puerto a Internet.
+
+**3SwitchDS Host 0.1.0-beta** es una adaptación independiente basada en **Switch Frame Tap v0.7.26**, GPL-2.0-only. Tiene su propio programa de Homebrew, servicio, IDs de sysmodules y configuración. El host anterior de 0.7.22 fue probado en hardware; el nuevo host necesita pruebas físicas.
+
+1. Si ya usas Frame Tap original o el reemplazo anterior, desactiva su inicio automático y reinicia. Pueden estar instalados ambos, pero no activos juntos.
+2. Descarga `3SwitchDS-Switch.zip` de [Releases](https://github.com/SrJxrx/DualLink/releases).
+3. Extrae las carpetas `atmosphere` y `switch` en la raíz de la SD, sin borrar otros archivos. Reinicia en EmuMMC.
+4. Abre **3SwitchDS Host** en Homebrew Menu. Comprueba la IP y el estado; A activa/desactiva el streaming y Y configura el inicio automático.
+5. Conecta desde la New 3DS usando la IP que muestra el host.
+
+La configuración por defecto es LAN, HOME, controles y audio. No necesita instalar Switch Frame Tap por separado ni sustituir sus archivos. El launcher verifica memoria libre y evita iniciar si detecta el host original. No actualices firmware. Consulta [instalación y recuperación](frametap/INSTALL.md). Solo en LAN privada de confianza; no expongas el puerto a Internet.
 
 ## Instalar en New 3DS mediante QR
 ![QR permanente para FBI](updates/install-qr.png)
@@ -30,7 +50,7 @@ Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA]
 
 ## Créditos
 - **SrJxrx** — idea, dirección del proyecto, pruebas y desarrollo colaborativo.
-- [Tomás Uribe / TomasUribe — Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) — servidor de captura base, protocolo SFTR/SFTI, captura HOME y mando virtual. El parche `frametap/` modifica su código GPL-2.0-only; conserva la licencia aplicable y su commit de origen.
+- [Tomás Uribe / TomasUribe — Switch Frame Tap](https://github.com/TomasUribe/switch-frame-tap) — servidor de captura base, protocolo SFTR/SFTI, captura HOME y mando virtual. El host independiente `frametap/` deriva de v0.7.26 bajo GPL-2.0-only y conserva los avisos de licencia y su commit exacto.
 - [AuroraStudios84 — 3DSRP](https://github.com/aurorastudios84/3dsrp) — referencia técnica de uso de MVD, separación decodificación/render y empaquetado de CIA.
 - [exelix11 — SysDVR](https://github.com/exelix11/SysDVR), [Moonlight-N3DS](https://github.com/zoeyjodon/moonlight-N3DS) — referencias para las pruebas iniciales de streaming.
 - [devkitPro / libctru](https://github.com/devkitPro/libctru), [libnx](https://github.com/switchbrew/libnx), [Atmosphère](https://github.com/Atmosphere-NX/Atmosphere), [curl](https://curl.se/) y [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) — toolchains y bibliotecas.

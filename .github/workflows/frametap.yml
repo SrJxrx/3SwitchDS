@@ -1,8 +1,9 @@
-name: Build experimental 3SwitchDS host
+name: Build standalone 3SwitchDS Host
 on:
   push:
     paths:
       - 'frametap/**'
+      - 'host-manager/**'
       - '.github/workflows/frametap.yml'
   workflow_dispatch:
 permissions:
@@ -13,44 +14,115 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Fetch exact upstream Frame Tap v0.7.22
+      - name: Fetch exact upstream Frame Tap v0.7.26
         run: |
           set -euxo pipefail
-          git clone --depth=1 --branch v0.7.22 --filter=blob:none --sparse https://github.com/TomasUribe/switch-frame-tap.git upstream
-          git -C upstream sparse-checkout set tier4/applet-mitm tools
-          test "$(git -C upstream rev-parse HEAD)" = 1876149aa8ec4dec2977d454159735a8cfa66a49
-      - name: Generate and validate matching encoder and SPS/PPS
+          git clone --depth=1 --branch v0.7.26 --filter=blob:none --sparse https://github.com/TomasUribe/switch-frame-tap.git upstream
+          git -C upstream sparse-checkout set tier4/applet-mitm tier4/donor tools
+          test "$(git -C upstream rev-parse HEAD)" = 68767a9d84b3bba373643bca807a6cdac2defa20
+      - name: Port New 3DS profile and isolate on-card identity
         run: |
           set -euxo pipefail
           python3 frametap/adapt.py upstream
+          python3 frametap/fork.py upstream
           cc -std=c11 -Wall -Wextra -Werror -Icommon frametap/check_profile.c common/h264.c -o /tmp/check-profile
           /tmp/check-profile upstream/duallink-sps-pps.h264
           git -C upstream diff --check
-      - name: Fetch original reference Atmosphere 1.11.2
+          grep -q '4200000000035D50' upstream/tier4/applet-mitm/applet-mitm.json
+          grep -q '4200000000035D51' upstream/tier4/donor/donor.json
+          grep -q 'result=conflict' upstream/tier4/donor/source/launcher.c
+      - name: Fetch reference Atmosphere 1.11.2
         run: |
           git clone --depth=1 --branch 1.11.2 --recursive https://github.com/Atmosphere-NX/Atmosphere.git upstream/ref/Atmosphere
           test "$(git -C upstream/ref/Atmosphere rev-parse HEAD)" = 5388824be146a89619e8d641acd64599cf1c5f62
-      - name: Build patched sysmodule
+      - name: Build independent capture sysmodule
         run: |
           set -euxo pipefail
           MAKEFLAGS=-j4 bash upstream/tier4/applet-mitm/build.sh
           test -s upstream/tier4/applet-mitm/applet-mitm.nsp
-      - name: Package only replacement capture module
+      - name: Build memory helper and 3SwitchDS Host manager
         run: |
           set -euxo pipefail
-          mkdir -p artifact/atmosphere/contents/0100000000000C20 artifact/source
-          cp upstream/tier4/applet-mitm/applet-mitm.nsp artifact/atmosphere/contents/0100000000000C20/exefs.nsp
-          cp frametap/INSTALL.md artifact/LEEME.md
-          cp upstream/LICENSE artifact/source/UPSTREAM-LICENSE.txt
-          cp frametap/adapt.py frametap/check_profile.c upstream/duallink-profile.json upstream/duallink-sps-pps.h264 artifact/source/
-          git -C upstream diff > artifact/source/frame-tap-changes.patch
-          cp -r upstream/tier4/applet-mitm/source artifact/source/modified-source
-          cp upstream/tier4/applet-mitm/build.sh upstream/tools/nvenc_replay.py artifact/source/
-          cp upstream/tier4/applet-mitm/source/duallink_n3ds_profile.h artifact/source/
-          sha256sum artifact/atmosphere/contents/0100000000000C20/exefs.nsp
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-pil zip
+          /usr/bin/python3 host-manager/icon.py
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/upstream":/w -w /w/tier4/donor devkitpro/devkita64:latest bash -lc 'make -j4'
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/host-manager":/w -w /w devkitpro/devkita64:latest bash -lc 'make -j4'
+          test -s upstream/tier4/donor/sft-donor.nsp
+          test -s host-manager/3SwitchDS.nro
+      - name: Package self-contained SD layout and corresponding source
+        run: |
+          set -euxo pipefail
+          mkdir -p stage/atmosphere/contents/4200000000035D50
+          mkdir -p stage/atmosphere/contents/4200000000035D51/flags
+          mkdir -p stage/switch/3switchds dist source/upstream/tier4 source/upstream/tools
+          cp upstream/tier4/applet-mitm/applet-mitm.nsp stage/atmosphere/contents/4200000000035D50/exefs.nsp
+          cp upstream/tier4/donor/sft-donor.nsp stage/atmosphere/contents/4200000000035D51/exefs.nsp
+          : > stage/atmosphere/contents/4200000000035D51/flags/boot2.flag
+          printf '%s\n' '{"name":"3SwitchDS Host","tid":"4200000000035D51","requires_reboot":true}' > stage/atmosphere/contents/4200000000035D51/toolbox.json
+          cp host-manager/3SwitchDS.nro stage/switch/3switchds/
+          cp frametap/INSTALL.md stage/switch/3switchds/LEEME.md
+          cp upstream/LICENSE stage/switch/3switchds/LICENSE.txt
+          cp upstream/NOTICE stage/switch/3switchds/NOTICE.txt
+          (cd stage; zip -qr ../dist/3SwitchDS-Switch.zip atmosphere switch)
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("dist/3SwitchDS-Switch.zip") as z:
+              names=set(z.namelist())
+              assert {"atmosphere/contents/4200000000035D50/exefs.nsp","atmosphere/contents/4200000000035D51/exefs.nsp","atmosphere/contents/4200000000035D51/flags/boot2.flag","switch/3switchds/3SwitchDS.nro"} <= names
+              assert {p.split("/")[0] for p in names} == {"atmosphere","switch"}
+              assert not any("0100000000000C2" in p for p in names)
+              assert z.testzip() is None
+          PY
+          cp upstream/LICENSE upstream/NOTICE source/upstream/
+          cp -r upstream/tier4/applet-mitm upstream/tier4/donor source/upstream/tier4/
+          rm -rf source/upstream/tier4/applet-mitm/out source/upstream/tier4/applet-mitm/build source/upstream/tier4/donor/build
+          find source/upstream/tier4 -maxdepth 2 -type f \( -name '*.nsp' -o -name '*.elf' -o -name '*.nso' -o -name '*.npdm' -o -name '*.map' \) -delete
+          cp upstream/tools/nvenc_replay.py source/upstream/tools/
+          cp frametap/adapt.py frametap/fork.py frametap/check_profile.c frametap/INSTALL.md upstream/duallink-profile.json upstream/duallink-sps-pps.h264 source/
+          mkdir -p source/common
+          cp common/h264.c common/h264.h source/common/
+          cp -r host-manager source/
+          rm -f source/host-manager/3SwitchDS.elf source/host-manager/3SwitchDS.nro source/host-manager/3SwitchDS.nacp source/host-manager/icon.jpg
+          git -C upstream diff > source/upstream-changes.patch
+          cp .github/workflows/frametap.yml source/build-workflow.yml
+          (cd source; zip -qr ../dist/3SwitchDS-Host-source.zip .)
+          (cd dist; sha256sum 3SwitchDS-Switch.zip 3SwitchDS-Host-source.zip > host-sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: 3SwitchDS-Host-Experimental
-          path: artifact/
+          name: 3SwitchDS-Standalone-Host
+          path: dist/
           if-no-files-found: error
-
+  release:
+    needs: host
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: 3SwitchDS-Standalone-Host
+          path: dist
+      - name: Verify client and prepare release assets
+        run: |
+          set -euxo pipefail
+          (cd dist; sha256sum -c host-sha256.txt)
+          read -r tag ver size hash < updates/latest.txt
+          test "$tag" = DLUP1
+          test "$(stat -c %s "updates/DualLink-$ver.cia")" = "$size"
+          echo "$hash  updates/DualLink-$ver.cia" | sha256sum -c -
+          cp "updates/DualLink-$ver.cia" dist/3SwitchDS-New3DS.cia
+          cp updates/install-qr.png dist/3SwitchDS-FBI.png
+          cp updates/3SwitchDS-flat.cia dist/3SwitchDS-Recovery.cia
+          cp updates/install-flat-qr.png dist/3SwitchDS-Recovery-FBI.png
+          (cd dist; sha256sum 3SwitchDS-New3DS.cia 3SwitchDS-FBI.png 3SwitchDS-Recovery.cia 3SwitchDS-Recovery-FBI.png 3SwitchDS-Switch.zip 3SwitchDS-Host-source.zip > SHA256SUMS.txt)
+      - name: Publish release on GitHub
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euxo pipefail
+          gh release create v0.5.3 --target "$GITHUB_SHA" --prerelease --title "3SwitchDS v0.5.3 | Standalone Host beta" --notes-file frametap/RELEASE.md \
+            dist/3SwitchDS-New3DS.cia dist/3SwitchDS-FBI.png dist/3SwitchDS-Switch.zip \
+            dist/3SwitchDS-Recovery.cia dist/3SwitchDS-Recovery-FBI.png dist/3SwitchDS-Host-source.zip dist/SHA256SUMS.txt

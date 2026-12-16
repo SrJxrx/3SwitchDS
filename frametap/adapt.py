@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-time patch for Switch Frame Tap v0.7.22, for 3SwitchDS.
+"""Build-time patch for Switch Frame Tap v0.7.26, for 3SwitchDS.
 
 GPL-2.0-only: modifies upstream GPL-2.0 code in a separate checkout.
 No console files are touched by this generator. Fail closed on source drift.
@@ -15,7 +15,7 @@ from pathlib import Path
 WIDTH, HEIGHT, FPS = 512, 288, 30
 PROFILE, LEVEL = 77, 30  # Main, level 3.0; CABAC but no 8x8 transforms.
 BITS = 0x160000        # Preserve the upstream 720p bitstream reservation.
-UPSTREAM = "1876149aa8ec4dec2977d454159735a8cfa66a49"
+UPSTREAM = "68767a9d84b3bba373643bca807a6cdac2defa20"
 
 def require(test, msg):
     if not test:
@@ -191,7 +191,7 @@ def main():
     # a different boot program or alter its program IDs.
     main = src / "applet_mitm_main.cpp"
     if main.exists():
-        main.write_text(exact(main.read_text(), "applet-mitm v0.7.22: up", "applet-mitm v0.7.22-3SwitchDS: up"))
+        main.write_text(exact(main.read_text(), "applet-mitm v0.7.26: up", "applet-mitm v0.7.26-3SwitchDS: up"))
     # A stopped/stalled viewer should release controls promptly. The upstream
     # 500 ms neutral timer only ran around a 250 ms network poll.
     vpad = src / "applet_mitm_vpad.cpp"

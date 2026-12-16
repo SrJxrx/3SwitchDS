@@ -1,46 +1,50 @@
-# 3SwitchDS Host - adaptación de Switch Frame Tap para New 3DS
+# 3SwitchDS Host 0.1.0-beta — Switch
 
-Proyecto derivado de Switch Frame Tap v0.7.22, TomasUribe, GPL-2.0-only.
-Código upstream: https://github.com/TomasUribe/switch-frame-tap/tree/1876149aa8ec4dec2977d454159735a8cfa66a49
+Standalone adaptation of Switch Frame Tap v0.7.26 (TomasUribe, GPL-2.0-only).
+This beta compiles from pinned sources. The earlier 0.7.22 adaptation was tested on
+Switch 22.5.0 / Atmosphère 1.12.2 and New 3DS XL. The new identity and v0.7.26
+capture stack still need hardware testing. No firmware update is required.
 
-Esta compilación modifica solamente el sysmodule de captura existente. Conserva
-el launcher de memoria, configuración, overlay, entrada virtual y protocolo SFTR.
-En red utiliza 512x288, H.264 Main nivel 3.0, objetivo máximo 30 fps, objetivo
-de bitrate adaptable ~2 Mbps (no es un límite garantizado). El modo USB no cambia.
-El perfil de captura anterior fue probado por SrJxrx en Switch 22.5.0 / Atmosphère 1.12.2 y New 3DS XL, incluyendo HOME y juegos. Esta revisión añade un watchdog de mando de 200 ms; aún necesita pruebas físicas. No reduce todavía la reserva de memoria original. El código se compila con la referencia de Atmosphère 1.11.2 del upstream, no requiere instalarla en tu consola.
+## Install
 
-## Antes de instalar
+1. If Switch Frame Tap (including the old 3SwitchDS replacement) is installed,
+   **disable its automatic start in Sysmodules and reboot**. Do not delete its
+   files. Both installs can coexist on SD but must never run simultaneously:
+   they intercept the same system services and use the same network port.
+2. Power off. Unzip the host archive at the root of the Switch SD card, merging
+   the `atmosphere` and `switch` folders. Keep other existing files.
+3. Boot EmuMMC normally. The memory helper waits for the HOME menu and checks
+   free system memory before starting the host. It refuses to start if original
+   Frame Tap is enabled or running. Wait approximately 30 seconds.
+4. Open **3SwitchDS Host** from the Homebrew Menu. It shows the IP, port 9950,
+   installation and launcher status, and whether a viewer is connected.
+   A toggles streaming, Y toggles auto-start (reboot required), X refreshes,
+   + closes the manager. You can return to HOME and open games.
+5. In New 3DS, open 3SwitchDS, enter the displayed IP with Y if needed, then A
+   to connect. Both consoles must be on the same trusted private LAN.
 
-1. Comprueba que Switch Frame Tap original v0.7.22 ya funciona. Apaga su streaming.
-2. Desactiva el inicio automático de Switch Frame Tap desde Sysmodules y reinicia
-   en tu EmuMMC, para que el proceso no esté ejecutándose al cambiar el archivo.
-3. Copia el archivo original
-   `/atmosphere/contents/0100000000000C20/exefs.nsp`
-   a una carpeta de respaldo FUERA de atmosphere/contents, por ejemplo
-   `/duallink-backup/FrameTap-0.7.22/exefs.nsp`. Verifica que la copia existe.
-4. Del ZIP experimental, copia solo el nuevo exefs.nsp a la misma ruta.
-   No borres otras carpetas ni cambies versión de firmware o Atmosphère.
-   No copies ni modifiques 0100000000000C21: es el launcher original.
-5. Reactiva el inicio automático de Frame Tap, reinicia y espera ~30 segundos.
-   No uses la opción de actualizar Frame Tap desde su manager durante esta prueba.
+The LAN profile defaults to 512×288 H.264 Main L3.0, up to 30 fps,
+~2 Mbps adaptive target, game audio, HOME and virtual controls. The 200 ms
+neutral-input watchdog is retained. It still needs physical verification;
+neither 60 fps nor lower latency is guaranteed. This beta does not include
+an overlay or optional third-party DVR sound patches, so sound in some
+games may be limited. Never forward the stream port to the Internet.
 
-## Prueba
+## Recover or uninstall
 
-Configura Frame Tap original (LAN, controles desde el visor, HOME y overlays).
-Primero intenta verlo con el visor Android, antes de usar la Nintendo 3DS. El
-visor debe indicar 512x288. Después abre 3SwitchDS en HOME, usa Y para guardar la IP, X para una prueba sin MVD y A para conectar con vídeo, audio y controles. Si Android no muestra vídeo o el probe no recibe paquetes, no pruebes A; comparte el resultado.
+Disable 3SwitchDS Host auto-start (Y in manager or Sysmodules), then reboot.
+If necessary use Hekate's SD access and remove **only**
+`atmosphere/contents/4200000000035D51/flags/boot2.flag`.
+After shutting down, the new host may be removed by deleting only
+`atmosphere/contents/4200000000035D50`,
+`atmosphere/contents/4200000000035D51`, and `switch/3switchds`.
+Original Frame Tap remains untouched and can be re-enabled after this reboot.
+Diagnostic logs are under `config/3switchds`. Keep your existing backup.
 
-## Volver al original
+## Source and credits
 
-Desactiva el inicio automático de Frame Tap y reinicia. Restaura el archivo
-original exefs.nsp desde el respaldo y reactiva el inicio automático. Reinicia.
-Si la consola no inicia, arranca Hekate y usa su modo USB SD o acceso externo
-a la SD para restaurar el respaldo. No hay cambios al firmware ni al launcher.
-
-## Código fuente
-
-El parche completo, generador de parámetros y manifiesto están en source/.
-Clona el commit de Frame Tap indicado arriba, ejecuta
-`python3 adapt.py RUTA_AL_REPO`, clona Atmosphere 1.11.2 recursivamente en
-ref/Atmosphere y usa tier4/applet-mitm/build.sh. El workflow del repositorio automatiza las mismas etapas. El paquete solo contiene el sysmodule de reemplazo: debes conservar el manager, memory helper y overlay de Frame Tap 0.7.22. Las licencias upstream siguen vigentes.
-
+Based on https://github.com/TomasUribe/switch-frame-tap/tree/68767a9d84b3bba373643bca807a6cdac2defa20
+(v0.7.26). The source archive in the release includes modified sources, the
+identity and encoder generators, build instructions, upstream notices, and
+license. Atmosphère reference 1.11.2 is used for this build (not installed).
+Original manager and adaptation: SrJxrx / 3SwitchDS contributors.
