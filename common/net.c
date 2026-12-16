@@ -78,22 +78,32 @@ static int tune(int fd) {
     if (nonblock(fd) < 0) return fail_socket(fd, "nonblocking", errno);
     return fd;
 }
-int dl_listen(void) {
+int dl_listen_port(uint16_t port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) { last_stage = "socket"; return -1; }
     int one = 1;
     (void)setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
     struct sockaddr_in a = {0};
-    a.sin_family = AF_INET; a.sin_port = htons(DL_PORT); a.sin_addr.s_addr = htonl(INADDR_ANY);
+    a.sin_family = AF_INET; a.sin_port = htons(port); a.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(fd, (struct sockaddr *)&a, sizeof a) < 0) return fail_socket(fd, "bind", errno);
-    if (listen(fd, 1) < 0) return fail_socket(fd, "listen", errno);
+    if (listen(fd, 4) < 0) return fail_socket(fd, "listen", errno);
     if (nonblock(fd) < 0) return fail_socket(fd, "nonblocking", errno);
     return fd;
 }
-int dl_accept(int fd) {
-    int client = accept(fd, NULL, NULL);
-    return client < 0 ? -1 : tune(client);
+int dl_listen(void) { return dl_listen_port(DL_PORT); }
+int dl_accept_peer(int fd, char *ipv4, size_t capacity) {
+    struct sockaddr_in peer = {0};
+    socklen_t len = sizeof peer;
+    last_stage = "accept";
+    int client = accept(fd, (struct sockaddr *)&peer, &len);
+    if (client < 0) return -1;
+    if (ipv4 && capacity) {
+        ipv4[0] = '\0';
+        (void)inet_ntop(AF_INET, &peer.sin_addr, ipv4, capacity);
+    }
+    return tune(client);
 }
+int dl_accept(int fd) { return dl_accept_peer(fd, NULL, 0); }
 int dl_connect_port(const char *ip, uint16_t port) {
     struct sockaddr_in a = {0};
     a.sin_family = AF_INET; a.sin_port = htons(port);
