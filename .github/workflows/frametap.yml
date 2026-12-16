@@ -1,0 +1,53 @@
+name: Build experimental DualLink Frame Tap host
+on:
+  push:
+    paths:
+      - 'frametap/**'
+      - '.github/workflows/frametap.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch exact upstream Frame Tap v0.7.22
+        run: |
+          set -euxo pipefail
+          git clone --depth=1 --branch v0.7.22 --filter=blob:none --sparse https://github.com/TomasUribe/switch-frame-tap.git upstream
+          git -C upstream sparse-checkout set tier4/applet-mitm tools
+          test "$(git -C upstream rev-parse HEAD)" = 1876149aa8ec4dec2977d454159735a8cfa66a49
+      - name: Generate and validate matching encoder and SPS/PPS
+        run: |
+          set -euxo pipefail
+          python3 frametap/adapt.py upstream
+          cc -std=c11 -Wall -Wextra -Werror -Icommon frametap/check_profile.c common/h264.c -o /tmp/check-profile
+          /tmp/check-profile upstream/duallink-sps-pps.h264
+          git -C upstream diff --check
+      - name: Fetch original reference Atmosphere 1.11.2
+        run: |
+          git clone --depth=1 --branch 1.11.2 --recursive https://github.com/Atmosphere-NX/Atmosphere.git upstream/ref/Atmosphere
+          test "$(git -C upstream/ref/Atmosphere rev-parse HEAD)" = 5388824be146a89619e8d641acd64599cf1c5f62
+      - name: Build patched sysmodule
+        run: |
+          set -euxo pipefail
+          MAKEFLAGS=-j4 bash upstream/tier4/applet-mitm/build.sh
+          test -s upstream/tier4/applet-mitm/applet-mitm.nsp
+      - name: Package only replacement capture module
+        run: |
+          set -euxo pipefail
+          mkdir -p artifact/atmosphere/contents/0100000000000C20 artifact/source
+          cp upstream/tier4/applet-mitm/applet-mitm.nsp artifact/atmosphere/contents/0100000000000C20/exefs.nsp
+          cp frametap/INSTALL.md artifact/LEEME.md
+          cp upstream/LICENSE artifact/source/UPSTREAM-LICENSE.txt
+          cp frametap/adapt.py frametap/check_profile.c upstream/duallink-profile.json upstream/duallink-sps-pps.h264 artifact/source/
+          git -C upstream diff > artifact/source/frame-tap-changes.patch
+          cp upstream/tier4/applet-mitm/source/duallink_n3ds_profile.h artifact/source/
+          sha256sum artifact/atmosphere/contents/0100000000000C20/exefs.nsp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DualLink-FrameTap-Host-Experimental
+          path: artifact/
+          if-no-files-found: error
