@@ -2,12 +2,21 @@
 
 Standalone Switch host beta, based on **Switch Frame Tap v0.7.26**.
 
+### Install on New 3DS with FBI
+
+Open **FBI → Remote Install → Scan QR Code** and scan the permanent QR below. It installs the latest verified 3SwitchDS client, not necessarily the version of this release. To install this exact version, use the CIA attachment.
+
+![QR for FBI — 3SwitchDS latest client](https://raw.githubusercontent.com/SrJxrx/3SwitchDS/main/updates/install-qr.png)
+
+[Flat-banner recovery QR and instructions](https://github.com/SrJxrx/3SwitchDS#instalar-en-new-3ds-mediante-qr).
+
+### Downloads
+
 | Asset | Purpose |
 | --- | --- |
 | `3SwitchDS-Switch.zip` | Switch host + memory launcher + original manager. Merge the two folders into SD root. |
 | `3SwitchDS-New3DS.cia` | New 3DS client with 3D HOME banner and official repository updater. |
-| `3SwitchDS-FBI.png` | Scan in FBI → Remote Install → Scan QR Code (permanent latest client URL). |
-| `3SwitchDS-Recovery.cia` / `3SwitchDS-Recovery-FBI.png` | Flat banner fallback. |
+| `3SwitchDS-Recovery.cia` | Flat banner fallback. |
 | `3SwitchDS-Host-source.zip` | Complete modified host source and license; upstream build references. |
 | `SHA256SUMS.txt` | File integrity checks. |
 

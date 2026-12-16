@@ -11,7 +11,7 @@ Proyecto comunitario de **[SrJxrx](https://github.com/SrJxrx)**. Permite jugar y
 | Plataforma | Archivo |
 |---|---|
 | Nintendo Switch | `3SwitchDS-Switch.zip` (host independiente, beta) |
-| New Nintendo 3DS | `3SwitchDS-New3DS.cia` o `3SwitchDS-FBI.png` |
+| New Nintendo 3DS | `3SwitchDS-New3DS.cia` o [QR directo para FBI](#instalar-en-new-3ds-mediante-qr) |
 | Recuperación | `3SwitchDS-Recovery.cia` |
 | Código fuente del host | `3SwitchDS-Host-source.zip` |
 

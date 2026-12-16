@@ -3,11 +3,11 @@ on:
   push:
     paths:
       - 'frametap/**'
+      - '!frametap/RELEASE.md'
       - 'host-manager/**'
       - '3ds/**'
       - 'common/**'
       - '.github/workflows/cia.yml'
-      - '.github/workflows/frametap.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -136,10 +136,8 @@ jobs:
           cp "updates/3SwitchDS-$ver.cia" dist/3SwitchDS-New3DS.cia
           version=$(awk '/^#define DL_CIA_VERSION_TEXT / {gsub(/"/,"",$3);print $3}' 3ds/version.h)
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
-          cp updates/install-qr.png dist/3SwitchDS-FBI.png
           cp updates/3SwitchDS-flat.cia dist/3SwitchDS-Recovery.cia
-          cp updates/install-flat-qr.png dist/3SwitchDS-Recovery-FBI.png
-          (cd dist; sha256sum 3SwitchDS-New3DS.cia 3SwitchDS-FBI.png 3SwitchDS-Recovery.cia 3SwitchDS-Recovery-FBI.png 3SwitchDS-Switch.zip 3SwitchDS-Host-source.zip > SHA256SUMS.txt)
+          (cd dist; sha256sum 3SwitchDS-New3DS.cia 3SwitchDS-Recovery.cia 3SwitchDS-Switch.zip 3SwitchDS-Host-source.zip > SHA256SUMS.txt)
       - name: Publish release on GitHub
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -151,5 +149,5 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease --title "3SwitchDS $tag | Standalone Host beta" --notes-file frametap/RELEASE.md \
-            dist/3SwitchDS-New3DS.cia dist/3SwitchDS-FBI.png dist/3SwitchDS-Switch.zip \
-            dist/3SwitchDS-Recovery.cia dist/3SwitchDS-Recovery-FBI.png dist/3SwitchDS-Host-source.zip dist/SHA256SUMS.txt
+            dist/3SwitchDS-New3DS.cia dist/3SwitchDS-Switch.zip \
+            dist/3SwitchDS-Recovery.cia dist/3SwitchDS-Host-source.zip dist/SHA256SUMS.txt

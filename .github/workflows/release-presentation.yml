@@ -1,0 +1,40 @@
+name: Clean release presentation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-presentation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  present:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Embed permanent QR and remove redundant PNG assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for tag in v0.5.4 v0.5.5; do
+            dir="$(mktemp -d)"
+            gh release download "$tag" --dir "$dir"
+            (
+              cd "$dir"
+              sha256sum -c SHA256SUMS.txt
+              sha256sum 3SwitchDS-New3DS.cia 3SwitchDS-Recovery.cia 3SwitchDS-Switch.zip 3SwitchDS-Host-source.zip > SHA256SUMS.txt
+            )
+            gh release edit "$tag" --notes-file frametap/RELEASE.md
+            gh release upload "$tag" "$dir/SHA256SUMS.txt" --clobber
+            for asset in 3SwitchDS-FBI.png 3SwitchDS-Recovery-FBI.png; do
+              if gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
+                gh release delete-asset "$tag" "$asset" --yes
+              fi
+            done
+            gh release view "$tag" --json assets,body --jq '.assets[].name'
+            rm -rf "$dir"
+          done
