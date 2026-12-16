@@ -1,5 +1,5 @@
 """Generate the original 3SwitchDS HOME banner as a rigid, untextured glTF.
-No borrowed assets, texture-alignment hazards, skinned animation or shaders.
+Original solid-color models and readable vector lettering; no borrowed assets, textures or skinned animation.
 The 3DS HOME camera is roughly z=44.8 and sees ~40x24 world units.
 """
 import base64
@@ -44,29 +44,74 @@ def box(origin, center, size, mat, angle=(0,0,0)):
             p.extend(position[j]+origin[j] for j in range(3))
             n.extend(norm)
         i.extend((offset,offset+1,offset+2,offset,offset+2,offset+3))
-# A pair of original geometric handhelds, floating in a diagonal composition.
-left=(-7,3.8,0); la=(18,-9,-11)
-box(left,(0,0,0),(15.2,7.8,1.55),0,la)
-box(left,(0,0,.86),(10.2,6.1,.20),1,la)
-box(left,(0,.20,1.01),(9.25,5.15,.10),3,la)
-box(left,(-6.6,0,.1),(2.35,7.5,1.55),2,la)
-box(left,(6.6,0,.1),(2.35,7.5,1.55),5,la)
+# Safe-area composition. The first physical test confirmed the HOME camera,
+# but the original floating pair was oversized and lacked a label.
+# Build legible raised lettering using original 5x7 glyph geometry: no
+# texture, bitmap alignment, font licensing, or alpha dependencies.
+GLYPHS={"3":["11110","00001","00001","01110","00001","00001","11110"],"S":["01111","10000","10000","01110","00001","00001","11110"],"W":["10001","10001","10001","10101","10101","10101","01010"],"I":["111","010","010","010","010","010","111"],"T":["11111","00100","00100","00100","00100","00100","00100"],"C":["01111","10000","10000","10000","10000","10000","01111"],"H":["10001","10001","10001","11111","10001","10001","10001"],"D":["11110","10001","10001","10001","10001","10001","11110"],"R":["11110","10001","10001","11110","10100","10010","10001"],"E":["11111","10000","10000","11110","10000","10000","11111"],"M":["10001","11011","10101","10101","10001","10001","10001"],"O":["01110","10001","10001","10001","10001","10001","01110"],"P":["11110","10001","10001","11110","10000","10000","10000"],"L":["10000","10000","10000","10000","10000","10000","11111"],"A":["01110","10001","10001","11111","10001","10001","10001"],"Y":["10001","10001","01010","00100","00100","00100","00100"]," ":["000","000","000","000","000","000","000"]}
+def flat_quad(x1,y1,x2,y2,z,mat):
+    p,n,i=groups[mat]
+    offset=len(p)//3
+    for x,y in [(x1,y1),(x2,y1),(x2,y2),(x1,y2)]:
+        p.extend((x,y,z));n.extend((0,0,1))
+    i.extend((offset,offset+1,offset+2,offset,offset+2,offset+3))
+
+def lettering(text,cy,cell,z,mat):
+    width=sum(len(GLYPHS[ch][0])+1 for ch in text)-1
+    x=-width*cell/2
+    for ch in text:
+        g=GLYPHS[ch]
+        for row,line in enumerate(g):
+            col=0
+            while col<len(line):
+                if line[col]=='0':
+                    col+=1;continue
+                first=col
+                while col<len(line) and line[col]=='1':col+=1
+                y=cy+(3.5-row)*cell
+                flat_quad(x+first*cell,y-cell,x+col*cell,y,z,mat)
+        x+=(len(g[0])+1)*cell
+
+# The contrast panel stays readable even over bright custom HOME themes.
+# Physical camera safe area: keep all geometry inside +/-14 x +/-8.5.
+box((0,5.05,.25),(0,0,0),(26.8,5.9,.65),0)
+box((0,5.05,.60),(0,0,0),(26.1,5.30,.13),1)
+box((0,5.05,.72),(0,0,0),(25.55,4.82,.12),0)
+lettering("3SWITCHDS",6.05,.38,.86,4)
+lettering("REMOTE PLAY",3.62,.24,.86,2)
+# Scale the previously hardware-tested geometry to 57%; keep recognizable
+# silhouettes and center them horizontally underneath the title.
+def mini(origin,center,size,mat,angle):
+    box(origin,tuple(x*.57 for x in center),tuple(x*.57 for x in size),mat,angle)
+# A compact pair of original geometric handhelds.
+left=(-6.6,-3.15,.4); la=(14,-7,-6)
+mini(left,(0,0,0),(15.2,7.8,1.55),0,la)
+mini(left,(0,0,.86),(10.2,6.1,.20),1,la)
+mini(left,(0,.20,1.01),(9.25,5.15,.10),3,la)
+mini(left,(-6.6,0,.1),(2.35,7.5,1.55),2,la)
+mini(left,(6.6,0,.1),(2.35,7.5,1.55),5,la)
 for x,y in [(-6.65,1.3),(6.65,-1.3),(-6.65,-1.8),(6.65,1.8)]:
-    box(left,(x,y,1.05),(.85,.85,.30),0,la)
-right=(7.0,-2.0,2.2); ra=(-21,13,9)
-box(right,(0,3.25,0),(11.1,6.0,1.25),0,ra)
-box(right,(0,3.25,.72),(8.7,4.7,.18),1,ra)
-box(right,(0,3.25,.86),(7.75,3.8,.14),2,ra)
-box(right,(0,-3.0,1.1),(11.1,5.8,1.5),0,ra)
-box(right,(0,-3.0,1.93),(5.9,4.0,.16),1,ra)
-box(right,(0,-3.0,2.02),(5.15,3.3,.13),3,ra)
-box(right,(-3.8,-2.6,1.98),(1.25,1.25,.20),4,ra)
+    mini(left,(x,y,1.05),(.85,.85,.30),0,la)
+right=(6.6,-3.15,.65); ra=(-15,10,5)
+mini(right,(0,3.25,0),(11.1,6.0,1.25),0,ra)
+mini(right,(0,3.25,.72),(8.7,4.7,.18),1,ra)
+mini(right,(0,3.25,.86),(7.75,3.8,.14),2,ra)
+mini(right,(0,-3.0,1.1),(11.1,5.8,1.5),0,ra)
+mini(right,(0,-3.0,1.93),(5.9,4.0,.16),1,ra)
+mini(right,(0,-3.0,2.02),(5.15,3.3,.13),3,ra)
+mini(right,(-3.8,-2.6,1.98),(1.25,1.25,.20),4,ra)
 for x,y in [(3.8,-2.0),(4.4,-2.6),(3.8,-3.2),(3.2,-2.6)]:
-    box(right,(x,y,2.0),(.45,.45,.22),4,ra)
-box(right,(0,.13,.60),(10.4,.45,1.2),3,ra)
-# Three small dimensional 'connection' accents.
+    mini(right,(x,y,2.0),(.45,.45,.22),4,ra)
+mini(right,(0,.13,.60),(10.4,.45,1.2),3,ra)
+# A compact three-dot link between both silhouettes.
 for index in range(3):
-    box((-.6+index*1.5, -1.9+index*.75, 2.9), (0,0,0),(.9,.9,.9),2,(25,15,45))
+    box((-1.21+index*1.21,-3.02,.8),(0,0,0),(.56,.56,.36),2,(0,0,45))
+# Keep the physical safe area conservative, including rotation and depth.
+points=[(p[k],p[k+1],p[k+2]) for p,_,_ in groups for k in range(0,len(p),3)]
+lo=[min(q[k] for q in points) for k in range(3)]
+hi=[max(q[k] for q in points) for k in range(3)]
+assert -14.0<=lo[0] and hi[0]<=14.0 and -8.5<=lo[1] and hi[1]<=8.5, (lo,hi)
+print("Safe-area bounds:",lo,hi)
 data=bytearray(); views=[]; access=[]; primitives=[]
 def accessor(values, fmt, typ, component, target, bounds=False):
     while len(data)%4:data.append(0)
@@ -82,7 +127,7 @@ for mat,(p,n,i) in enumerate(groups):
 scene={
  "asset":{"version":"2.0","generator":"3SwitchDS original model generator"},
  "scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"3SwitchDS","mesh":0}],
- "meshes":[{"name":"Handheld pair","primitives":primitives}],
+ "meshes":[{"name":"3SwitchDS Remote Play","primitives":primitives}],
  "materials":[{"name":name,"alphaMode":"OPAQUE","pbrMetallicRoughness":{"baseColorFactor":color,"metallicFactor":0,"roughnessFactor":.82}} for name,color in colors],
  "buffers":[{"byteLength":len(data),"uri":"data:application/octet-stream;base64,"+base64.b64encode(data).decode()}],
  "bufferViews":views,"accessors":access
