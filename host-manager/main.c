@@ -3,6 +3,7 @@
  * Frame Tap control ABI under the independent 3swds service name.
  */
 #include <switch.h>
+#include <sys/socket.h>
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <stdbool.h>

@@ -126,18 +126,20 @@ jobs:
             fi
           fi
           mkdir -p updates
+          cp dist/DualLink.cia "updates/3SwitchDS-$ver.cia"
           cp dist/DualLink.cia "updates/DualLink-$ver.cia"
           cp dist/latest.txt updates/latest.txt
+          cp dist/DualLink.cia updates/3SwitchDS.cia
           cp dist/DualLink.cia updates/DualLink.cia
-          qrencode -l M -s 9 -m 4 -o updates/install-qr.png "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/DualLink.cia"
+          qrencode -l M -s 9 -m 4 -o updates/install-qr.png "https://raw.githubusercontent.com/SrJxrx/3SwitchDS/main/updates/3SwitchDS.cia"
           (cd dist; sha256sum -c 3SwitchDS-flat.cia.sha256)
           cp dist/3SwitchDS-flat.cia updates/3SwitchDS-flat.cia
-          qrencode -l M -s 9 -m 4 -o updates/install-flat-qr.png "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/3SwitchDS-flat.cia"
+          qrencode -l M -s 9 -m 4 -o updates/install-flat-qr.png "https://raw.githubusercontent.com/SrJxrx/3SwitchDS/main/updates/3SwitchDS-flat.cia"
           cp dist/DualLink.cia updates/3SwitchDS-3D.cia
-          qrencode -l M -s 9 -m 4 -o updates/install-3d-qr.png "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/3SwitchDS-3D.cia"
+          qrencode -l M -s 9 -m 4 -o updates/install-3d-qr.png "https://raw.githubusercontent.com/SrJxrx/3SwitchDS/main/updates/3SwitchDS-3D.cia"
           git add updates
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Publish DualLink CIA update $ver"
+          git commit -m "Publish 3SwitchDS CIA update $ver"
           git push origin HEAD:main
 

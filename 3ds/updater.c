@@ -10,7 +10,7 @@
 #include "version.h"
 #include "cia-build/ca_bundle.h"
 
-#define UPDATE_BASE "https://raw.githubusercontent.com/SrJxrx/DualLink/main/updates/"
+#define UPDATE_BASE "https://raw.githubusercontent.com/SrJxrx/3SwitchDS/main/updates/"
 #define CHECK_FILE "sdmc:/3ds/DualLink/last_update_check"
 #define MAX_CIA (8u*1024u*1024u)
 #define TITLE_ID UINT64_C(0x000400000F7D4200)
@@ -142,7 +142,7 @@ bool dl_update(bool manual){
     }
     printf("New version %u (%u KiB)\nA: download and install\nB: not now\n",version,(size+1023)/1024);
     if(!confirm()){curl_global_cleanup();return false;}
-    char url[256];snprintf(url,sizeof url,UPDATE_BASE "DualLink-%u.cia",version);
+    char url[256];snprintf(url,sizeof url,UPDATE_BASE "3SwitchDS-%u.cia",version);
     unsigned char *data=malloc(size);
     if(!data){curl_global_cleanup();printf("Not enough memory\n");acknowledge();return false;}
     Buffer cia={data,size,0};printf("Downloading verified CIA...\n");screen();

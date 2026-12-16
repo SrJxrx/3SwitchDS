@@ -2,7 +2,7 @@
 
 **Remote Play de Nintendo Switch a New Nintendo 3DS / New 3DS XL, sin PC.**
 
-[Descargas y versiones](https://github.com/SrJxrx/DualLink/releases) · [Instalar en Switch](frametap/INSTALL.md) · [Instalar en New 3DS](#instalar-en-new-3ds-mediante-qr)
+[Descargas y versiones](https://github.com/SrJxrx/3SwitchDS/releases) · [Instalar en Switch](frametap/INSTALL.md) · [Instalar en New 3DS](#instalar-en-new-3ds-mediante-qr)
 
 Proyecto comunitario de **[SrJxrx](https://github.com/SrJxrx)**. Permite jugar y navegar por HOME a través de una LAN privada con vídeo H.264, sonido y mando virtual.
 
@@ -15,23 +15,24 @@ Proyecto comunitario de **[SrJxrx](https://github.com/SrJxrx)**. Permite jugar y
 | Recuperación | `3SwitchDS-Recovery.cia` |
 | Código fuente del host | `3SwitchDS-Host-source.zip` |
 
-Los archivos se publican en [Releases](https://github.com/SrJxrx/DualLink/releases) tras compilar correctamente. El cliente también se actualiza desde su menú con SELECT.
+Los archivos se publican en [Releases](https://github.com/SrJxrx/3SwitchDS/releases) tras compilar correctamente. El cliente también se actualiza desde su menú con SELECT.
 
 ## Compatibilidad y estado
+- 0.5.4: nuevo repositorio oficial y actualizador migrado, sin cambiar el Title ID ni las preferencias guardadas. Conserva el banner 3D de 0.5.3. La beta del host corrige el error de compilación del gestor.
 - Perfil de servidor anterior confirmado en Switch **22.5.0 / Atmosphère 1.12.2** con EmuMMC y New 3DS XL: HOME, juegos, vídeo 512×288 Main L3.0 y controles. El CIA 0.4.3 inicia desde HOME.
 - 0.5.3: banner 3D rediseñado con modelos al 57% de su tamaño previo, composición centrada, nombre y subtítulo de alto contraste. La carga del banner anterior fue confirmada en hardware; el recorte y legibilidad del nuevo diseño quedan por probar.
 - 0.5.2: el banner 3D original pasa al canal normal de actualizaciones; también se publica un CIA de recuperación con banner plano y el mismo Title ID. El modelo aún requiere validación física en HOME.
 - 0.5.1: IP guardada y verificada con API de SD directa, conexión A sin teclado si existe IP guardada, audio con precarga adaptativa de 40–60 ms y diagnóstico de cortes; requiere pruebas físicas.
 - 0.5.0: nueva identidad, interfaz original, dirección IP persistente, controles táctiles, receptor de red separado, zonas muertas reajustadas, escalado por filas y audio PCM estéreo a 48 kHz mediante NDSP. La captura, UI y audio de 0.5.0 fueron confirmados en una New 3DS XL, con 29 FPS en una medición. Las mejoras de 0.5.1 necesitan nuevas pruebas. No se garantiza una mejora concreta de FPS/latencia.
 - Solo New 3DS; no se admite Old 3DS. El perfil de resolución y bitrate del host no cambian para esta prueba.
-- El repositorio conserva su nombre y el Title ID del CIA para que el QR y las actualizaciones antiguas sigan funcionando.
+- Este es el repositorio oficial desde 0.5.4. [DualLink](https://github.com/SrJxrx/DualLink) permanece como canal de migración de las versiones antiguas. No desinstales la aplicación: el Title ID sigue siendo el mismo.
 
 ## Instalación en Switch
 
 **3SwitchDS Host 0.1.0-beta** es una adaptación independiente basada en **Switch Frame Tap v0.7.26**, GPL-2.0-only. Tiene su propio programa de Homebrew, servicio, IDs de sysmodules y configuración. El host anterior de 0.7.22 fue probado en hardware; el nuevo host necesita pruebas físicas.
 
 1. Si ya usas Frame Tap original o el reemplazo anterior, desactiva su inicio automático y reinicia. Pueden estar instalados ambos, pero no activos juntos.
-2. Descarga `3SwitchDS-Switch.zip` de [Releases](https://github.com/SrJxrx/DualLink/releases).
+2. Descarga `3SwitchDS-Switch.zip` de [Releases](https://github.com/SrJxrx/3SwitchDS/releases).
 3. Extrae las carpetas `atmosphere` y `switch` en la raíz de la SD, sin borrar otros archivos. Reinicia en EmuMMC.
 4. Abre **3SwitchDS Host** en Homebrew Menu. Comprueba la IP y el estado; A activa/desactiva el streaming y Y configura el inicio automático.
 5. Conecta desde la New 3DS usando la IP que muestra el host.
@@ -41,7 +42,7 @@ La configuración por defecto es LAN, HOME, controles y audio. No necesita insta
 ## Instalar en New 3DS mediante QR
 ![QR permanente para FBI](updates/install-qr.png)
 
-Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA](updates/DualLink.cia). El QR apunta a la última compilación publicada correctamente. En clientes antiguos pulsa SELECT para buscarla; el mismo Title ID conserva la instalación.
+Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA](updates/3SwitchDS.cia). El QR apunta a la última compilación publicada correctamente. En clientes antiguos pulsa SELECT para buscarla; el mismo Title ID conserva la instalación.
 - A: conectar con el último host sin teclado; Y: cambiar la IP guardada; X: prueba de paquetes sin MVD. START: salir. SELECT: buscar actualizaciones.
 - Durante la transmisión: L3, R3, HOME y captura en la pantalla táctil; mute, filtro, zoom y stop. Mantén START+SELECT para desconectar.
 - Toca el estado para ver estadísticas y el valor de los sticks. El audio requiere DSP funcional (si NDSP no inicia, verifica que la consola tiene el firmware DSP extraído/configurado mediante las herramientas habituales de Luma).
@@ -59,5 +60,5 @@ Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA]
 - Las licencias de las dependencias y del parche se respetan; la visibilidad pública no cambia las condiciones de licencia de componentes externos.
 
 ## Compilar
-`make test`, `make 3ds`, `make switch`. Los workflows compilan los artifacts nativos. El workflow CIA utiliza una versión inmutable por cada incremento de `3ds/version.h`. Los binarios de actualización se publican únicamente si el repositorio es público y el build de main supera las comprobaciones. El histórico del prototipo se conserva en [docs/prototype-history.md](docs/prototype-history.md).
+`make test`, `make 3ds`, `make switch`. Los workflows compilan los artifacts nativos. El workflow CIA utiliza una versión inmutable por cada incremento de `3ds/version.h`; incrementa la versión también para distribuir cambios del host. La Release combina el CIA verificado con el ZIP del host compilado y sus correspondientes fuentes. Los binarios de actualización se publican únicamente si el repositorio es público y el build de main supera las comprobaciones. El histórico del prototipo se conserva en [docs/prototype-history.md](docs/prototype-history.md).
 
