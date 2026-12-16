@@ -23,6 +23,7 @@ void dl_reply(uint8_t out[DL_REPLY], uint32_t seq);
 bool dl_check_reply(const uint8_t in[DL_REPLY], uint32_t seq);
 void dl_step(dl_scene *s, uint32_t buttons);
 void dl_render(const dl_scene *s, uint8_t frame[DL_BYTES]);
+const char *dl_net_stage(void);
 int dl_listen(void);
 int dl_accept(int fd);
 int dl_connect(const char *ipv4);
