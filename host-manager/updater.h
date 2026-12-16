@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#define HOST_RELEASE "0.5.6"
+#define HOST_RELEASE "0.5.7"
 typedef struct { char tag[32], url[256], hash[65]; uint32_t size; } HostUpdate;
 typedef bool (*UpdateProgress)(const char *message, void *arg);
 /* 1: update, 0: latest, -1: failure. */

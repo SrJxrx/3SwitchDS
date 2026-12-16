@@ -11,7 +11,7 @@ all: 3SwitchDS.nro
 fonts.generated.h: fontgen.py
 	python3 fontgen.py
 3SwitchDS.nacp: Makefile
-	$(DEVKITPRO)/tools/bin/nacptool --create "3SwitchDS Host" "SrJxrx" "0.1.1" $@
+	$(DEVKITPRO)/tools/bin/nacptool --create "3SwitchDS Host" "SrJxrx" "0.1.2" $@
 3SwitchDS.nro: 3SwitchDS.elf 3SwitchDS.nacp icon.jpg
 	$(DEVKITPRO)/tools/bin/elf2nro $< $@ --icon=icon.jpg --nacp=3SwitchDS.nacp
 clean:

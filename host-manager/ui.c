@@ -111,7 +111,7 @@ void ui_draw(uint32_t *pixels,int stride,const UiState *s){
     else if(!s->pm_ok){headline="Process status unavailable";detail="Open with full-memory Homebrew Menu and refresh.";status="CHECK HOST";accent=GOLD;background=WARN_BG;}
     else {headline="Waiting for host";detail="Restart if just enabled, wait 30 seconds, and refresh.";status="STARTING";accent=GOLD;background=WARN_BG;}
     chip(c,1236,33,status,accent,background);
-    text(c,&font_small,1092,94,"Host v0.1.1 beta",MUTED,155);
+    text(c,&font_small,1092,94,"Host v0.1.2 beta",MUTED,155);
     rect(c,44,113,1192,1,BORDER);
     /* main connection display */
     card(c,44,133,776,171);

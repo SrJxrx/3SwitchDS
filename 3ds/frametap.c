@@ -532,7 +532,7 @@ static void run(bool decode,bool control){
     unsigned presented=0,prev_shown=0,fps=0,render_ms=0,client_ms=0,host_ms=0;
     bool pad_active=false,redraw=false,muted=false,details=false;
     Pad previous={0};uint64_t previous_extra=0;
-    u64 start=osGetTime(),last_ui=0,last_fps=start,last_input=0,last_key=start;
+    u64 start=osGetTime(),last_ui=0,last_fps=start,last_input=0,last_key=start,last_frame=0;
     bool disconnected=false;
     while(aptMainLoop()){
         hidScanInput();u32 held=hidKeysHeld(),down=hidKeysDown();uint64_t extra=0;
@@ -578,7 +578,7 @@ static void run(bool decode,bool control){
             if(fr&&(fresh||redraw)){
                 u64 begun=osGetTime();
                 if(draw(fr->pixels,fr->w,fr->h,fr->stride)){
-                    drawn=true;if(fresh)presented++;
+                    drawn=true;if(fresh){presented++;last_frame=osGetTime();}
                     render_ms=(unsigned)(osGetTime()-begun);
                     client_ms=(unsigned)(osGetTime()-fr->received);
                     host_ms=fr->host_age/1000u;
@@ -596,7 +596,8 @@ static void run(bool decode,bool control){
             unsigned drops=p?atomic_load(&p->dropped):0;
             stream_panel(ip,fps,host_ms,client_ms,render_ms,depth,drops,pad_active,
                 atomic_load(&r.audio_ready)&&atomic_load(&r.audio)>0,muted,!smooth,zoom,details,extra,
-                pad.lx/1024,pad.ly/1024,pad.rx/1024,pad.ry/1024,atomic_load(&r.audio_underruns),atomic_load(&r.audio_drops),false);
+                pad.lx/1024,pad.ly/1024,pad.rx/1024,pad.ry/1024,atomic_load(&r.audio_underruns),atomic_load(&r.audio_drops),
+                host_ms>=1500u||(last_frame?now-last_frame>=1500u:now-start>=1500u));
             previous_extra=extra;
             last_ui=now;
         }

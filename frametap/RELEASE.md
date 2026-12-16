@@ -2,13 +2,13 @@
 
 Standalone Switch host beta, based on **Switch Frame Tap v0.7.26**.
 
-### What is new in v0.5.6
+### What is new in v0.5.7
 
-- Graphical native Switch dashboard with touch controls, connection state, IP and launch diagnostics (Host v0.1.1).
-- Fix the previous default that held capture on the old app after entering HOME: enable the upstream HOME/game handoff at boot and config reload.
-- Experimental in-app host updater: check GitHub releases with L, verify SHA-256, stage allowed files with backups while the host is stopped.
-- CIA version bumped for the synchronized release; client streaming behavior is unchanged.
-- Hardware verification of the new UI and handoff is still pending.
+- Host v0.1.2: on a successful virtual HOME button press, renew the capture session after a short settling period and try the normal HOME compositor first, without dropping the viewer.
+- Force HOME capture enabled at boot, including existing configurations.
+- Client marks stale video rather than showing a misleading LIVE badge when the capture age exceeds 1.5 seconds or no new picture arrives.
+- Experimental fix for a reported stuck capture on normal HOME with a custom Themezer theme. The reconnection crash still needs a crash dump and hardware diagnosis; this beta does not claim that it is fixed.
+- Both the graphical dashboard and host updater from v0.5.6 are retained. Hardware verification of this change is pending.
 
 ### Install on New 3DS with FBI
 

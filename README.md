@@ -67,3 +67,7 @@ Abre FBI → Remote Install → Scan QR Code. También puedes [descargar el CIA]
 ## Host v0.1.1 (release 0.5.6)
 
 Nueva interfaz gráfica táctil, corrección de transición HOME/juegos y opción **L / Updates**. Para instalar una actualización del host, desactiva su inicio automático y reinicia; después comprueba e instala desde el manager. No requiere volver a descargar el ZIP manualmente una vez instalado este host. Consulta [instrucciones](frametap/INSTALL.md). Verificación en consola pendiente.
+
+## Host v0.1.2 (release 0.5.7)
+
+Al pulsar HOME desde New 3DS, el host solicita una nueva sesión de captura y prueba primero el compositor del menú, sin cerrar deliberadamente la conexión. El cliente marca vídeo atrasado. Corrección experimental pendiente de prueba en hardware, no resuelve todavía el crash al reconectar. Actualiza ambos componentes.

@@ -84,7 +84,7 @@ static void stream_panel(const char *ip,unsigned fps,unsigned host,unsigned clie
                          int lx,int ly,int rx,int ry,unsigned cuts,unsigned audio_drops,bool fault){
     Canvas c=canvas(GFX_BOTTOM);char s[48];rect(c,0,0,320,240,BG);
     label(c,10,8,"3SwitchDS",2,WHITE);
-    rect(c,224,6,86,22,PANEL);center(c,224,13,86,fault?"STOPPED":"LIVE",1,fault?RED:TEAL);
+    rect(c,224,6,86,22,PANEL);center(c,224,13,86,fault?"STALE":"LIVE",1,fault?WARN:TEAL);
     label(c,10,29,ip,1,DIM);
     rect(c,10,45,146,44,PANEL);rect(c,164,45,146,44,PANEL);
     snprintf(s,sizeof s,"%u FPS",fps);label(c,18,53,s,2,WHITE);label(c,18,75,"VIDEO",1,DIM);
@@ -95,7 +95,7 @@ static void stream_panel(const char *ip,unsigned fps,unsigned host,unsigned clie
         snprintf(s,sizeof s,"H %u C %u DRAW %u Q %u VDROP %u",host,client,drawms,q,drops);label(c,10,109,s,1,DIM);
         snprintf(s,sizeof s,"AUDIO CUT %u DROP %u",cuts,audio_drops);label(c,10,121,s,1,DIM);
         snprintf(s,sizeof s,"L %d %d R %d %d",lx,ly,rx,ry);label(c,10,133,s,1,DIM);
-    }else{label(c,10,116,"TAP STATUS FOR DIAGNOSTICS",1,DIM);}
+    }else{label(c,10,116,fault?"WAITING FOR FRESH VIDEO":"TAP STATUS FOR DIAGNOSTICS",1,fault?WARN:DIM);}
     static const char *names[]={"L3","R3","HOME","SHOT"};
     static const unsigned bits[]={4,5,18,19};
     for(unsigned i=0;i<4;i++)button_panel(c,4+80*i,146,72,42,names[i],TEAL,(extra&(1ull<<bits[i]))!=0);

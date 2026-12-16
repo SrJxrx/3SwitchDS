@@ -92,7 +92,7 @@ static void draw_console(bool net,bool status,const StreamStatus *s){
     consoleClear();
     const char *cyan="\x1b[36m",*green="\x1b[32m",*yellow="\x1b[33m",*white="\x1b[37m",*reset="\x1b[0m";
     printf("%s\n  3 S W I T C H D S   /   H O S T%s\n",cyan,reset);
-    printf("  v0.1.1-beta   |   New Nintendo 3DS Remote Play\n");
+    printf("  v0.1.2-beta   |   New Nintendo 3DS Remote Play\n");
     printf("  Based on Frame Tap 0.7.26 - SrJxrx\n");
     printf("  --------------------------------------------------------\n\n");
     bool files=installed();

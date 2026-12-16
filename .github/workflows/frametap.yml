@@ -154,6 +154,6 @@ jobs:
             echo "Version already released; bump 3ds/version.h for the next release"
             exit 0
           fi
-          gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease --title "3SwitchDS $tag | Graphical Host and HOME fix" --notes-file frametap/RELEASE.md \
+          gh release create "$tag" --target "$(git rev-parse HEAD)" --prerelease --title "3SwitchDS $tag | HOME capture retarget" --notes-file frametap/RELEASE.md \
             dist/3SwitchDS-New3DS.cia dist/3SwitchDS-Switch.zip \
             dist/3SwitchDS-Recovery.cia dist/3SwitchDS-Host-source.zip dist/SHA256SUMS.txt

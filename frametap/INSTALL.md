@@ -1,4 +1,4 @@
-# 3SwitchDS Host 0.1.1-beta — Switch
+# 3SwitchDS Host 0.1.2-beta — Switch
 
 Standalone adaptation of Switch Frame Tap v0.7.26 (TomasUribe, GPL-2.0-only).
 This beta compiles from pinned sources. The earlier 0.7.22 adaptation was tested on
