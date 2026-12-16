@@ -5,7 +5,12 @@ Actualmente experimental: cliente 0.4.2 (3DSX) / 0.4.3 (CIA con actualizador).
 
 ## Instalación
 - Switch: instalar el módulo de captura adaptado de Frame Tap 0.7.22, siguiendo [estas instrucciones](frametap/INSTALL.md). No requiere actualizar el firmware; respaldar el módulo original antes de reemplazarlo.
-- New 3DS: descargar el CIA desde los artifacts del workflow **Build DualLink native CIA**; instalar con FBI y abrir desde HOME. El 3DSX se ofrece aparte.
+- New 3DS: abre FBI → Remote Install → Scan QR Code y escanea el [QR de instalación](updates/install-qr.png) (se genera con la primera publicación correcta). También puedes [descargar el CIA más reciente](updates/DualLink.cia) para instalarlo manualmente. Abre DualLink desde HOME. El 3DSX se ofrece aparte.
+
+### Instalar mediante QR
+![QR de instalación de DualLink para FBI](updates/install-qr.png)
+
+El QR siempre apunta al último CIA publicado correctamente. La instalación inicial necesita acceso a Internet; el juego remoto continúa funcionando por LAN.
 - Misma LAN privada; activar transmisión y controles en Frame Tap; en DualLink elegir Y y escribir la IP.
 - El actualizador del CIA comprueba la versión publicada una vez al día, o con SELECT. Descarga por HTTPS con verificación de certificados, verifica tamaño, SHA-256 y el ID del título antes de instalar; solicita confirmación. Si aún no existe manifest publicado, el cliente sigue funcionando. No se recomienda exponer los puertos del servidor a Internet.
 
