@@ -13,7 +13,26 @@ jobs:
     container: devkitpro/devkita64:latest
     steps:
       - uses: actions/checkout@v4
+      - name: Record Switch SDK versions
+        run: |
+          (dkp-pacman -Q libnx devkitA64 switch-tools || pacman -Q libnx devkitA64 switch-tools || true)
+          "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" --version
       - run: make switch
+      - name: Validate hbmenu NRO ABI revision
+        run: |
+          python3 - <<'PY'
+          import pathlib, struct, hashlib
+          for name in ('DualLinkHost.nro', 'DualLinkBootTest.nro'):
+              p = pathlib.Path('switch') / name
+              b = p.read_bytes()
+              assert len(b) >= 0x80 and b[0x10:0x14] == b'NRO0', f'{name}: invalid NRO header'
+              m = struct.unpack_from('<I', b, 4)[0]
+              assert 0 < m <= len(b) - 0x3c and b[m:m+4] == b'MOD0', f'{name}: invalid MOD0 header'
+              assert b[m+0x34:m+0x38] == b'LNY2', f'{name}: missing ABI marker'
+              revision = struct.unpack_from('<I', b, m+0x38)[0]
+              assert revision >= 1, f'{name}: ABI revision {revision} is too old for hbmenu 3.6.1'
+              print(f'{name}: {len(b)} bytes, ABI {revision}, SHA256 {hashlib.sha256(b).hexdigest()}')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: DualLinkHost
